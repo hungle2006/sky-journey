@@ -1,0 +1,50 @@
+name: Blender Studio / build assets
+on:
+  workflow_dispatch:
+    inputs:
+      quality:
+        description: Render quality
+        type: choice
+        options: [preview, studio]
+        default: preview
+  push:
+    branches: [main]
+    paths:
+      - 'blender/**'
+      - 'tests/**'
+      - '.github/workflows/blender-build.yml'
+permissions:
+  contents: read
+concurrency:
+  group: blender-studio-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      SKY_QUALITY: ${{ inputs.quality || 'preview' }}
+      PYTHONUNBUFFERED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Blender and CPU runtime
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y blender
+          blender --version
+      - name: Check source syntax
+        run: python3 -m py_compile blender/build.py tests/validate.py
+      - name: Build and render in Blender
+        run: blender -b -t 4 --python-exit-code 1 --python blender/build.py
+      - name: Validate outputs
+        run: |
+          python3 tests/validate.py
+          cd output
+          sha256sum aircraft.glb sky-journey.blend exterior.png manifest.json checks.json > SHA256SUMS
+      - name: Upload assets
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky-journey-assets
+          path: output/
+          if-no-files-found: error
+          retention-days: 7

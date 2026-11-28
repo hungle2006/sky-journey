@@ -154,7 +154,7 @@ bpy.ops.object.select_all(action="DESELECT")
 for o in list(air.objects): o.select_set(True)
 bpy.context.view_layer.objects.active=body
 bpy.ops.object.convert(target="MESH")
-bpy.ops.export_scene.gltf(filepath=str(OUT/"aircraft.glb"),export_format="GLB",use_selection=True)
+bpy.ops.export_scene.gltf(filepath=str(OUT/"aircraft.glb"),export_format="GLB",use_selection=True,export_draco_mesh_compression_enable=False)
 # Atmospheric environment: CPU-friendly procedural cloud volumes.
 cloud=bpy.data.materials.new("Cloud | noise density"); cloud.use_nodes=True
 nodes=cloud.node_tree.nodes; nodes.clear(); links=cloud.node_tree.links

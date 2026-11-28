@@ -25,17 +25,22 @@ jobs:
     env:
       SKY_QUALITY: ${{ inputs.quality || 'preview' }}
       PYTHONUNBUFFERED: '1'
+      PYTHONPATH: /usr/lib/python3/dist-packages
     steps:
       - uses: actions/checkout@v4
       - name: Install Blender and CPU runtime
         run: |
           sudo apt-get update
-          sudo apt-get install -y blender
+          sudo apt-get install -y blender python3-numpy
           blender --version
+      - name: Verify Blender Python and GLB exporter
+        run: |
+          blender -b --python-use-system-env --python-exit-code 1 --python-expr "import bpy, numpy; print('NumPy:', numpy.__version__); bpy.ops.export_scene.gltf(filepath='/tmp/sky-smoke.glb', export_format='GLB', export_draco_mesh_compression_enable=False)"
+          test -s /tmp/sky-smoke.glb
       - name: Check source syntax
         run: python3 -m py_compile blender/build.py tests/validate.py
       - name: Build and render in Blender
-        run: blender -b -t 4 --python-exit-code 1 --python blender/build.py
+        run: blender -b --python-use-system-env -t 4 --python-exit-code 1 --python blender/build.py
       - name: Validate outputs
         run: |
           python3 tests/validate.py

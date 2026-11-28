@@ -86,6 +86,8 @@ PROFILE=[(-18.2,.035,.045),(-17.6,.38,.48),(-16.1,.83,.95),(-14.0,1.42,1.55),
 (-11.8,1.83,1.92),(-9.5,1.98,2.0),(11.7,1.98,2.0),(13.5,1.92,1.88),
 (15.0,1.7,1.62),(16.4,1.27,1.2),(17.4,.76,.73),(18.0,.32,.31),(18.25,.04,.05)]
 def radii(x):
+    # Mesh coordinates are float32; clamp tiny endpoint rounding errors.
+    x=min(PROFILE[-1][0],max(PROFILE[0][0],x))
     for i,(a,b) in enumerate(zip(PROFILE,PROFILE[1:])):
         if a[0]<=x<=b[0]:
             d=b[0]-a[0];t=(x-a[0])/d;out=[]

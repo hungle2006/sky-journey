@@ -35,9 +35,12 @@ python3 tests/validate.py
 
 ## Lộ trình
 - [x] Mã pipeline và cảnh ngoại thất
-- [ ] Xác nhận lần chạy đầu thành công, xem ảnh và chỉnh đồ họa
+- [x] Xác nhận lần chạy đầu thành công, xem ảnh và chỉnh đồ họa
 - [ ] Cabin, cockpit, càng đáp, flap và animation riêng
 - [ ] Địa hình địa lý, viewer Three.js và tích hợp Sky Journey
 
 ## Runtime compatibility
 CI prefers official Blender 4.5.3 LTS (SHA256 verified) and falls back to Ubuntu Blender if download fails. A real 64x64 Cycles render and GLB export are required before building. If denoising is unsupported, CI renders without it using more samples. Partial assets are uploaded for diagnostics on failure.
+
+## Atlas Studio 4.0 alpha
+See [ROADMAP.md](ROADMAP.md). Artifact includes exterior and rear renders, cabin and cockpit scenes, and a self-contained Three.js site in `site/`. To play locally extract the artifact, open a terminal in the extracted folder and run `python -m http.server 8000 --directory site`, then visit http://localhost:8000. Do not open index.html via file://. Requires WebGL 2. All flight data is simulated. No Cloudflare deployment yet.

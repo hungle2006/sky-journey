@@ -98,13 +98,28 @@ for side in (-1,1):
         for p,v in zip(sp.points,points): p.co=v
         sp.use_cyclic_u=True
         ob=bpy.data.objects.new("Passenger door seal",cu); air.objects.link(ob); cu.materials.append(rubber)
-# Windshield panels near nose, positioned on curved skin.
+# Windshield panels follow the curved fuselage surface, with thin dark frames.
+def nose_surface(x,z,side,offset=.035):
+    profile=[(13.5,1.92,1.88),(15,1.7,1.62),(16.4,1.27,1.2),(17.4,.76,.73),(18,.32,.31)]
+    for a,b in zip(profile,profile[1:]):
+        if a[0]<=x<=b[0]:
+            t=(x-a[0])/(b[0]-a[0]); ry=a[1]+(b[1]-a[1])*t; rz=a[2]+(b[2]-a[2])*t
+            return (x,side*(ry*math.sqrt(max(.001,1-(z/rz)**2))+offset),z)
+    raise ValueError(x)
+def windshield(name, corners, side):
+    vs=[]
+    for j in range(7):
+        v=j/6
+        for i in range(7):
+            u=i/6
+            x=(1-v)*((1-u)*corners[0][0]+u*corners[1][0])+v*((1-u)*corners[3][0]+u*corners[2][0])
+            z=(1-v)*((1-u)*corners[0][1]+u*corners[1][1])+v*((1-u)*corners[3][1]+u*corners[2][1])
+            vs.append(nose_surface(x,z,side))
+    fs=[(j*7+i,j*7+i+1,(j+1)*7+i+1,(j+1)*7+i) for j in range(6) for i in range(6)]
+    mesh(name,vs,fs,[glass])
 for side in (-1,1):
-    for n,coords in enumerate([
-        [(16.95,.46,1.01),(16.22,.50,1.30),(15.75,.96,1.20),(16.40,.88,.87)],
-        [(16.40,.88,.87),(15.75,.96,1.20),(15.03,1.28,1.00),(15.55,1.30,.72)]
-    ]):
-        mesh("Cockpit glazing",[(x,side*y,z) for x,y,z in coords],[(0,1,2,3)],[glass],smooth=False)
+    windshield("Forward cockpit glazing",[(16.55,.58),(17.1,.47),(16.68,.82),(16.08,1.04)],side)
+    windshield("Side cockpit glazing",[(15.25,.63),(16.43,.58),(15.97,1.05),(15.03,1.10)],side)
 
 def airfoil(name,sections,side=1,vertical=False,mats=None):
     # span coordinate, leading edge x, chord, center height, thickness ratio
@@ -155,43 +170,56 @@ for o in list(air.objects): o.select_set(True)
 bpy.context.view_layer.objects.active=body
 bpy.ops.object.convert(target="MESH")
 bpy.ops.export_scene.gltf(filepath=str(OUT/"aircraft.glb"),export_format="GLB",use_selection=True,export_draco_mesh_compression_enable=False)
-# Atmospheric environment: CPU-friendly procedural cloud volumes.
-cloud=bpy.data.materials.new("Cloud | noise density"); cloud.use_nodes=True
+# Soft-edged cloud volumes: signed radial falloff perturbed by fractal noise.
+cloud=bpy.data.materials.new("Cloud | fractal soft density"); cloud.use_nodes=True
 nodes=cloud.node_tree.nodes; nodes.clear(); links=cloud.node_tree.links
 out=nodes.new("ShaderNodeOutputMaterial"); vol=nodes.new("ShaderNodeVolumePrincipled")
-vol.inputs["Color"].default_value=(.92,.96,1,1); vol.inputs["Anisotropy"].default_value=.35
+vol.inputs["Color"].default_value=(.94,.97,1,1); vol.inputs["Anisotropy"].default_value=.25
 tex=nodes.new("ShaderNodeTexCoord"); noise=nodes.new("ShaderNodeTexNoise")
-noise.inputs["Scale"].default_value=5.5; noise.inputs["Detail"].default_value=3.0
+noise.inputs["Scale"].default_value=4.8; noise.inputs["Detail"].default_value=5.0; noise.inputs["Roughness"].default_value=.69
 links.new(tex.outputs["Generated"],noise.inputs["Vector"])
-ramp=nodes.new("ShaderNodeValToRGB"); ramp.color_ramp.elements[0].position=.34; ramp.color_ramp.elements[1].position=.68
-links.new(noise.outputs["Fac"],ramp.inputs["Fac"])
-mul=nodes.new("ShaderNodeMath"); mul.operation="MULTIPLY"; mul.inputs[1].default_value=.23
-links.new(ramp.outputs["Color"],mul.inputs[0]);links.new(mul.outputs[0],vol.inputs["Density"]); links.new(vol.outputs["Volume"],out.inputs["Volume"])
+distance=nodes.new("ShaderNodeVectorMath"); distance.operation="DISTANCE"; distance.inputs[1].default_value=(.5,.5,.5)
+links.new(tex.outputs["Generated"],distance.inputs[0])
+perturb=nodes.new("ShaderNodeMath"); perturb.operation="MULTIPLY_ADD"; perturb.inputs[1].default_value=.31; perturb.inputs[2].default_value=.28
+links.new(noise.outputs["Fac"],perturb.inputs[0])
+diff=nodes.new("ShaderNodeMath"); diff.operation="SUBTRACT"; links.new(perturb.outputs[0],diff.inputs[0]); links.new(distance.outputs["Value"],diff.inputs[1])
+fade=nodes.new("ShaderNodeMapRange"); fade.clamp=True; fade.interpolation_type="SMOOTHERSTEP"; fade.inputs["From Min"].default_value=0; fade.inputs["From Max"].default_value=.15; fade.inputs["To Max"].default_value=.38
+links.new(diff.outputs[0],fade.inputs["Value"]); links.new(fade.outputs["Result"],vol.inputs["Density"]); links.new(vol.outputs["Volume"],out.inputs["Volume"])
 rng=random.Random(271)
-for i in range(26):
-    x=rng.uniform(-115,105); y=rng.uniform(-110,105); z=rng.uniform(-24,-12)
-    sphere("Cloud bank %02d"%i,(x,y,z),(rng.uniform(12,30),rng.uniform(9,22),rng.uniform(4,8)),cloud,env)
-# world and camera
-world=bpy.data.worlds.new("Golden hour atmosphere"); scene.world=world; world.use_nodes=True
-wn=world.node_tree.nodes; sky=wn.new("ShaderNodeTexSky"); sky.sky_type="NISHITA"; sky.sun_elevation=math.radians(17); sky.sun_rotation=math.radians(135); sky.altitude=.8
-bg=wn.get("Background"); bg.inputs["Strength"].default_value=.32; world.node_tree.links.new(sky.outputs["Color"],bg.inputs["Color"])
+for i in range(52):
+    x=rng.uniform(-185,185); y=rng.uniform(-185,185); z=rng.uniform(-30,-15)
+    sphere("Cloud bank %02d"%i,(x,y,z),(rng.uniform(19,36),rng.uniform(14,30),rng.uniform(8,14)),cloud,env)
+# Background is a continuous atmospheric gradient even below the horizon.
+world=bpy.data.worlds.new("Blue hour atmosphere"); scene.world=world; world.use_nodes=True
+wn=world.node_tree.nodes; wl=world.node_tree.links
+tc=wn.new("ShaderNodeTexCoord"); split=wn.new("ShaderNodeSeparateXYZ"); wl.new(tc.outputs["Normal"],split.inputs[0])
+remap=wn.new("ShaderNodeMapRange"); remap.inputs["From Min"].default_value=-1; remap.inputs["From Max"].default_value=1; wl.new(split.outputs["Z"],remap.inputs["Value"])
+gradient=wn.new("ShaderNodeValToRGB"); cr=gradient.color_ramp
+cr.elements[0].position=0; cr.elements[0].color=(.04,.14,.32,1)
+cr.elements[1].position=1; cr.elements[1].color=(.035,.19,.49,1)
+cr.elements.new(.42).color=(.19,.39,.65,1); cr.elements.new(.52).color=(.64,.76,.88,1); cr.elements.new(.68).color=(.19,.40,.73,1)
+wl.new(remap.outputs["Result"],gradient.inputs[0])
+bg=wn.get("Background"); bg.inputs["Strength"].default_value=.55; wl.new(gradient.outputs["Color"],bg.inputs["Color"])
+
 def aim(o,target): o.rotation_euler=(Vector(target)-o.location).to_track_quat("-Z","Y").to_euler()
-bpy.ops.object.camera_add(location=(48,-57,22))
-cam=put(bpy.context.object,env); aim(cam,(0,0,-.4)); cam.data.lens=48; cam.data.clip_end=500; scene.camera=cam
+bpy.ops.object.camera_add(location=(48,-66,13))
+cam=put(bpy.context.object,env); aim(cam,(0,0,-.4)); cam.data.lens=52; cam.data.clip_end=500; scene.camera=cam
 bpy.ops.object.light_add(type="SUN",location=(40,-20,38))
-sun=put(bpy.context.object,env); aim(sun,(0,0,0)); sun.data.energy=2.0; sun.data.angle=math.radians(5); sun.data.color=(1,.83,.66)
+sun=put(bpy.context.object,env); aim(sun,(0,0,0)); sun.data.energy=2.4; sun.data.angle=math.radians(5); sun.data.color=(1,.83,.66)
 bpy.ops.object.light_add(type="AREA",location=(1,18,16))
-fill=put(bpy.context.object,env); aim(fill,(0,0,0)); fill.data.energy=2500; fill.data.shape="DISK"; fill.data.size=22
-scene.render.engine="CYCLES"; scene.cycles.device="CPU"; scene.cycles.samples=64 if QUALITY=="studio" else 24
+fill=put(bpy.context.object,env); aim(fill,(0,0,0)); fill.data.energy=1050; fill.data.shape="DISK"; fill.data.size=22
+scene.render.engine="CYCLES"; scene.cycles.device="CPU"; scene.cycles.samples=80 if QUALITY=="studio" else 40
 scene.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1";
 if not scene.cycles.use_denoising: scene.cycles.samples=128 if QUALITY=="studio" else 64
 scene.cycles.max_bounces=6; scene.cycles.volume_bounces=1
-scene.render.resolution_x=1280 if QUALITY=="studio" else 768
-scene.render.resolution_y=800 if QUALITY=="studio" else 480
+scene.render.resolution_x=1440 if QUALITY=="studio" else 960
+scene.render.resolution_y=900 if QUALITY=="studio" else 600
 scene.render.resolution_percentage=100; scene.render.image_settings.file_format="PNG"; scene.render.filepath=str(OUT/"exterior.png")
 scene.view_settings.view_transform="AgX"
 bpy.ops.object.select_all(action="DESELECT")
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"sky-journey.blend"),compress=False)
+bpy.ops.render.render(write_still=True)
+cam.location=(-47,-62,19); aim(cam,(0,0,0)); scene.render.filepath=str(OUT/"exterior-rear.png")
 bpy.ops.render.render(write_still=True)
 meshes=[o for o in air.objects if o.type=="MESH"]
 manifest={"blender":bpy.app.version_string,"quality":QUALITY,"denoising":scene.cycles.use_denoising,"samples":scene.cycles.samples,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model; no third-party assets"}

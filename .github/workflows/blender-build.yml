@@ -12,6 +12,7 @@ on:
     paths:
       - 'blender/**'
       - 'tests/**'
+      - 'game/**'
       - '.github/workflows/blender-build.yml'
 permissions:
   contents: read
@@ -62,7 +63,7 @@ jobs:
             echo "SKY_DENOISE=0" >> "$GITHUB_ENV"
           fi
       - name: Check source syntax
-        run: python3 -m py_compile blender/build.py blender/preflight.py tests/validate.py
+        run: python3 -m py_compile blender/build.py blender/preflight.py blender/interiors.py tests/validate.py tests/studio.py
       - name: Build and render in Blender
         shell: bash
         run: |
@@ -70,11 +71,32 @@ jobs:
           args=()
           if [[ "${SKY_SYSTEM_PYTHON:-0}" == 1 ]]; then args+=(--python-use-system-env); fi
           blender -b "${args[@]}" -t 4 --python-exit-code 1 --python blender/build.py
+      - name: Build cabin and cockpit
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "${SKY_SYSTEM_PYTHON:-0}" == 1 ]]; then args+=(--python-use-system-env); fi
+          blender -b "${args[@]}" -t 4 --python-exit-code 1 --python blender/interiors.py
       - name: Validate outputs
         run: |
           python3 tests/validate.py
+          python3 tests/studio.py
           cd output
-          sha256sum aircraft.glb sky-journey.blend exterior.png manifest.json checks.json > SHA256SUMS
+          sha256sum *.glb *.blend *.png *.json > SHA256SUMS
+      - name: Package real WebGL game
+        shell: bash
+        run: |
+          set -euo pipefail
+          export SKY_WEB_DEPS="$RUNNER_TEMP/sky-web"
+          npm install --prefix "$SKY_WEB_DEPS" --no-save --ignore-scripts three@0.180.0 playwright@1.56.1
+          mkdir -p output/site/assets output/site/vendor/three
+          cp game/index.html game/style.css game/game.js output/site/
+          cp output/{aircraft,cabin,cockpit}.glb output/site/assets/
+          cp -r "$SKY_WEB_DEPS/node_modules/three/build" "$SKY_WEB_DEPS/node_modules/three/examples" output/site/vendor/three/
+          cp "$SKY_WEB_DEPS/node_modules/three/LICENSE" output/site/vendor/three/
+          "$SKY_WEB_DEPS/node_modules/.bin/playwright" install chromium --with-deps
+          node tests/web-smoke.cjs
       - name: Upload assets
         uses: actions/upload-artifact@v4
         with:

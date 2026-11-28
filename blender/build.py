@@ -183,7 +183,9 @@ sun=put(bpy.context.object,env); aim(sun,(0,0,0)); sun.data.energy=2.0; sun.data
 bpy.ops.object.light_add(type="AREA",location=(1,18,16))
 fill=put(bpy.context.object,env); aim(fill,(0,0,0)); fill.data.energy=2500; fill.data.shape="DISK"; fill.data.size=22
 scene.render.engine="CYCLES"; scene.cycles.device="CPU"; scene.cycles.samples=64 if QUALITY=="studio" else 24
-scene.cycles.use_denoising=True; scene.cycles.max_bounces=6; scene.cycles.volume_bounces=1
+scene.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1";
+if not scene.cycles.use_denoising: scene.cycles.samples=128 if QUALITY=="studio" else 64
+scene.cycles.max_bounces=6; scene.cycles.volume_bounces=1
 scene.render.resolution_x=1280 if QUALITY=="studio" else 768
 scene.render.resolution_y=800 if QUALITY=="studio" else 480
 scene.render.resolution_percentage=100; scene.render.image_settings.file_format="PNG"; scene.render.filepath=str(OUT/"exterior.png")
@@ -192,6 +194,6 @@ bpy.ops.object.select_all(action="DESELECT")
 bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"sky-journey.blend"),compress=False)
 bpy.ops.render.render(write_still=True)
 meshes=[o for o in air.objects if o.type=="MESH"]
-manifest={"blender":bpy.app.version_string,"quality":QUALITY,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model; no third-party assets"}
+manifest={"blender":bpy.app.version_string,"quality":QUALITY,"denoising":scene.cycles.use_denoising,"samples":scene.cycles.samples,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model; no third-party assets"}
 (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
 print(json.dumps(manifest))

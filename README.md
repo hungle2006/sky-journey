@@ -38,3 +38,6 @@ python3 tests/validate.py
 - [ ] Xác nhận lần chạy đầu thành công, xem ảnh và chỉnh đồ họa
 - [ ] Cabin, cockpit, càng đáp, flap và animation riêng
 - [ ] Địa hình địa lý, viewer Three.js và tích hợp Sky Journey
+
+## Runtime compatibility
+CI prefers official Blender 4.5.3 LTS (SHA256 verified) and falls back to Ubuntu Blender if download fails. A real 64x64 Cycles render and GLB export are required before building. If denoising is unsupported, CI renders without it using more samples. Partial assets are uploaded for diagnostics on failure.

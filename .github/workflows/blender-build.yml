@@ -25,22 +25,51 @@ jobs:
     env:
       SKY_QUALITY: ${{ inputs.quality || 'preview' }}
       PYTHONUNBUFFERED: '1'
-      PYTHONPATH: /usr/lib/python3/dist-packages
     steps:
       - uses: actions/checkout@v4
-      - name: Install Blender and CPU runtime
+      - name: Install official Blender 4.5 LTS or Ubuntu fallback
+        shell: bash
         run: |
-          sudo apt-get update
-          sudo apt-get install -y blender python3-numpy
+          set -euo pipefail
+          version=4.5.3
+          archive="blender-$version-linux-x64.tar.xz"
+          base="https://download.blender.org/release/Blender4.5"
+          cd "$RUNNER_TEMP"
+          if curl -fsSL --retry 2 --connect-timeout 15 --max-time 240 "$base/$archive" -o "$archive" &&
+             curl -fsSL --retry 2 --connect-timeout 15 --max-time 30 "$base/blender-$version.sha256" -o blender.sha256 &&
+             grep -E "[ *]$archive$" blender.sha256 | sha256sum --check --strict &&
+             tar -xJf "$archive"; then
+            echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
+          else
+            echo "::warning::Official archive unavailable; using Ubuntu Blender without denoising if required"
+            sudo apt-get update
+            sudo apt-get install -y blender python3-numpy
+            echo "PYTHONPATH=/usr/lib/python3/dist-packages" >> "$GITHUB_ENV"
+            echo "SKY_SYSTEM_PYTHON=1" >> "$GITHUB_ENV"
+          fi
+      - name: Preflight Blender Python, GLB and CPU render
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "${SKY_SYSTEM_PYTHON:-0}" == 1 ]]; then args+=(--python-use-system-env); fi
           blender --version
-      - name: Verify Blender Python and GLB exporter
-        run: |
-          blender -b --python-use-system-env --python-exit-code 1 --python-expr "import bpy, numpy; print('NumPy:', numpy.__version__); bpy.ops.export_scene.gltf(filepath='/tmp/sky-smoke.glb', export_format='GLB', export_draco_mesh_compression_enable=False)"
-          test -s /tmp/sky-smoke.glb
+          if blender -b "${args[@]}" --python-exit-code 1 --python blender/preflight.py -- denoise; then
+            echo "SKY_DENOISE=1" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Denoise preflight failed; testing CPU render without denoising"
+            blender -b "${args[@]}" --python-exit-code 1 --python blender/preflight.py -- raw
+            echo "SKY_DENOISE=0" >> "$GITHUB_ENV"
+          fi
       - name: Check source syntax
-        run: python3 -m py_compile blender/build.py tests/validate.py
+        run: python3 -m py_compile blender/build.py blender/preflight.py tests/validate.py
       - name: Build and render in Blender
-        run: blender -b --python-use-system-env -t 4 --python-exit-code 1 --python blender/build.py
+        shell: bash
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "${SKY_SYSTEM_PYTHON:-0}" == 1 ]]; then args+=(--python-use-system-env); fi
+          blender -b "${args[@]}" -t 4 --python-exit-code 1 --python blender/build.py
       - name: Validate outputs
         run: |
           python3 tests/validate.py
@@ -52,4 +81,12 @@ jobs:
           name: sky-journey-assets
           path: output/
           if-no-files-found: error
+          retention-days: 7
+      - name: Preserve partial output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sky-journey-diagnostics
+          path: output/
+          if-no-files-found: ignore
           retention-days: 7

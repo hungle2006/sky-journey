@@ -1,25 +1,23 @@
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {createAtmosphere} from './atmosphere.js';
 const $=id=>document.getElementById(id);
 const ports=[["DAD","Đà Nẵng","Việt Nam"],["NRT","Tokyo","Nhật Bản"],["CDG","Paris","Pháp"],["ZRH","Zurich","Thụy Sĩ"],["JFK","New York","Hoa Kỳ"],["OSL","Oslo","Na Uy"]];
 for(const [code,city,country] of ports)for(const id of ["origin","destination"]){const o=document.createElement("option");o.value=code;o.textContent=code+" · "+city+" / "+country;$(id).append(o)}
 $("destination").value="NRT";
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});}catch(e){$("status").textContent="Thiết bị không hỗ trợ WebGL 2";throw e}
-renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;$("viewport").append(renderer.domElement);
-const scene=new THREE.Scene();scene.background=new THREE.Color(0xa2c9e6);
-scene.add(new THREE.HemisphereLight(0xe4f3ff,0x647184,2.5));const sun=new THREE.DirectionalLight(0xffe6c8,3.2);sun.position.set(45,65,25);scene.add(sun);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;$("viewport").append(renderer.domElement);
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bbddd);
+scene.add(new THREE.HemisphereLight(0xe4f3ff,0x647184,.9));
+const sun=new THREE.DirectionalLight(0xffecd5,2.5);sun.position.set(45,65,-25);scene.add(sun);
 const camera=new THREE.PerspectiveCamera(44,1,.035,900);
-const loader=new GLTFLoader(), models={}, cloudGroup=new THREE.Group();scene.add(cloudGroup);
-const canvas=document.createElement("canvas");canvas.width=canvas.height=256;const c=canvas.getContext("2d");
-let seed=19;const random=()=>((seed=(seed*1664525+1013904223)>>>0)/4294967296);
-for(let i=0;i<60;i++){const x=35+random()*186,y=45+random()*165,r=20+random()*42;const g=c.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,"rgba(255,255,255,.32)");g.addColorStop(.6,"rgba(225,237,250,.15)");g.addColorStop(1,"rgba(225,237,250,0)");c.fillStyle=g;c.fillRect(0,0,256,256)}
-const tex=new THREE.CanvasTexture(canvas);tex.colorSpace=THREE.SRGBColorSpace;
-for(let i=0;i<100;i++){const cloud=new THREE.Sprite(new THREE.SpriteMaterial({map:tex,transparent:true,opacity:.68,depthWrite:false}));cloud.position.set((random()-.5)*380,-14-random()*35,(random()-.5)*380);cloud.scale.set(24+random()*50,12+random()*16,1);cloudGroup.add(cloud)}
+const loader=new GLTFLoader(),models={};
+const atmosphere=createAtmosphere(renderer,scene);
 let view="aircraft",yaw=.92,elev=.2,dist=61,auto=true,paused=false,active=false,progress=0,velocity=0,altitude=0,pitch=0,bank=0,throttle=.75;
 let stamps=[];try{stamps=JSON.parse(localStorage.getItem("sky-stamps")||"[]");if(!Array.isArray(stamps))stamps=[]}catch{}
 const keys=new Set(), clamp=THREE.MathUtils.clamp;
 function route(){const a=ports.find(p=>p[0]===$("origin").value),b=ports.find(p=>p[0]===$("destination").value);$("fromCode").textContent=a[0];$("fromName").textContent=a[1];$("toCode").textContent=b[0];$("toName").textContent=b[1];}
-function show(v){view=v;for(const [n,m] of Object.entries(models))m.visible=n===v;cloudGroup.visible=v==="aircraft";document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("selected",b.dataset.view===v));$("cameraLabel").textContent={aircraft:"EXTERIOR / 3D REALTIME",cabin:"CABIN / 3D REALTIME",cockpit:"COCKPIT / 3D REALTIME"}[v];}
+function show(v){view=v;for(const [n,m] of Object.entries(models))m.visible=n===v;atmosphere.setView(v);document.querySelectorAll("[data-view]").forEach(b=>b.classList.toggle("selected",b.dataset.view===v));$("cameraLabel").textContent={aircraft:"EXTERIOR / 3D REALTIME",cabin:"CABIN / 3D REALTIME",cockpit:"COCKPIT / 3D REALTIME"}[v];}
 for(const b of document.querySelectorAll("[data-view]"))b.addEventListener("click",()=>show(b.dataset.view));
 for(const id of ["origin","destination"])$(id).addEventListener("change",route);
 $("start").onclick=()=>{if($("origin").value===$("destination").value){$("phase").textContent="Chọn hai sân bay khác nhau";return}active=true;paused=false;progress=0;velocity=0;altitude=0;pitch=bank=0;throttle=.75;$("pause").textContent="Tạm dừng";$("origin").disabled=$("destination").disabled=true;route();};
@@ -43,10 +41,10 @@ const phase=progress<.16?"Đang cất cánh":progress<.84?"Đang bay hành trìn
 const f=Math.min(1,progress/.16,(1-progress)/.16);altitude=Math.max(0,10500*f+(!auto?pitch*600*f:0));velocity=(250+600*f)*(auto?1:throttle/.75)*Math.min(1,(1-progress)/.025);
 if(progress===1){active=false;$("origin").disabled=$("destination").disabled=false;const code=$("destination").value;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}}
 $("alt").textContent=Math.round(altitude).toLocaleString("vi-VN")+" m";$("speed").textContent=Math.round(velocity)+" km/h";$("percent").textContent=Math.floor(progress*100)+"%";$("progress").style.width=progress*100+"%";$("stamps").textContent=stamps.length+" / 6";
-for(const cloud of cloudGroup.children){cloud.position.x-=dt*factor*4;if(cloud.position.x< -190)cloud.position.x+=380}}
+atmosphere.update(dt,factor)}
 if(models.aircraft){models.aircraft.rotation.x=bank;models.aircraft.rotation.z=pitch}
 if(view==="aircraft"){camera.fov=44;camera.position.set(dist*Math.cos(elev)*Math.cos(yaw),dist*Math.sin(elev),dist*Math.cos(elev)*Math.sin(yaw));camera.lookAt(0,0,0)}
 else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);camera.lookAt(5.5,1.42,0)}
 else{camera.fov=70;camera.position.set(-2.65,1.68,0);camera.lookAt(2,1.22,0)}
-camera.updateProjectionMatrix();renderer.render(scene,camera)}
+camera.updateProjectionMatrix();renderer.render(scene,camera);document.body.dataset.drawCalls=String(renderer.info.render.calls)}
 requestAnimationFrame(frame);

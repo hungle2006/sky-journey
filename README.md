@@ -44,3 +44,6 @@ CI prefers official Blender 4.5.3 LTS (SHA256 verified) and falls back to Ubuntu
 
 ## Atlas Studio 4.0 alpha
 See [ROADMAP.md](ROADMAP.md). Artifact includes exterior and rear renders, cabin and cockpit scenes, and a self-contained Three.js site in `site/`. To play locally extract the artifact, open a terminal in the extracted folder and run `python -m http.server 8000 --directory site`, then visit http://localhost:8000. Do not open index.html via file://. Requires WebGL 2. All flight data is simulated. No Cloudflare deployment yet.
+
+## 4.1A Cinematic Realism
+See [iteration notes](docs/4.1A.md). The CI artifact adds six exterior views and two close-ups, embedded panel roughness and an analytic sky/IBL in the web game. Original procedural assets, no paid API. Visual acceptance and real-device performance remain pending.

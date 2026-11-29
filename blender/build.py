@@ -34,7 +34,7 @@ for paint in (white,navy,teal):
     pp=paint.node_tree.nodes.get("Principled BSDF")
     pp.inputs["Coat Weight"].default_value=.28
     pp.inputs["Coat Roughness"].default_value=.20
-body_paints=[m.copy() for m in (white,navy,teal)]
+body_paints=[white.copy()]
 # Original subtle UV panel roughness map; no external textures or licenses.
 # U is fuselage length; V is circumference. Painted panels remain dielectric.
 W,H=1024,512
@@ -51,6 +51,20 @@ for paint in body_paints:
     n=paint.node_tree.nodes.new("ShaderNodeTexImage");n.image=im
     paint.node_tree.links.new(n.outputs["Color"],paint.node_tree.nodes.get("Principled BSDF").inputs["Roughness"])
 
+# Antialiased cylindrical UV livery, not face-based color.
+W2,H2=2048,1024
+vv=np.arange(H2,dtype=np.float32)[:,None]/H2
+yy=np.sin(2*np.pi*vv)
+def smooth(a,b,x):
+    t=np.clip((x-a)/(b-a),0,1);return t*t*(3-2*t)
+blue=1-smooth(-.458,-.451,yy)
+stripe=smooth(-.458,-.451,yy)*(1-smooth(-.377,-.370,yy))
+rgb=np.array([.87,.895,.92])*(1-blue[:,:,None]-stripe[:,:,None])+np.array([.08,.19,.30])*blue[:,:,None]+np.array([.06,.48,.52])*stripe[:,:,None]
+livery=np.ones((H2,W2,4),np.float32);livery[:,:,:3]=rgb
+lim=bpy.data.images.new("SJ41B smooth livery",width=W2,height=H2,alpha=True)
+lim.colorspace_settings.name="sRGB";lim.pixels.foreach_set(livery.ravel());lim.filepath_raw=str(OUT/"livery.png");lim.file_format="PNG";lim.save();lim.pack()
+ln=body_paints[0].node_tree.nodes.new("ShaderNodeTexImage");ln.image=lim
+body_paints[0].node_tree.links.new(ln.outputs["Color"],body_paints[0].node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 metal=mat("Brushed titanium",(.45,.49,.52),.83,.27)
 dark=mat("Engine interior",(.025,.035,.045),.35,.45)
 glass=mat("Deep blue glazing",(.014,.045,.07),.35,.13)
@@ -112,9 +126,6 @@ rings.append(PROFILE[-1])
 body=ringloft("Fuselage | smooth continuous skin",rings,0,0,body_paints,n=128)
 uv=body.data.uv_layers.new(name="FuselageUV")
 for poly in body.data.polygons:
-    z=poly.center.z
-    if z<-.9:poly.material_index=1
-    elif -.9<=z<-.73:poly.material_index=2
     coords=[]
     for li in poly.loop_indices:
         co=body.data.vertices[body.data.loops[li].vertex_index].co
@@ -254,7 +265,7 @@ field=calc("ADD",calc("MULTIPLY",base,.77),calc("MULTIPLY",detail,.23))
 top=calc("ADD",-27,calc("MULTIPLY",base,24))
 upper=remap_node(calc("SUBTRACT",top,z),0,8)
 lower=remap_node(z,-58,-47)
-density=calc("MULTIPLY",calc("MULTIPLY",calc("MULTIPLY",remap_node(field,.38,.61),upper),lower),.20)
+density=calc("MULTIPLY",calc("MULTIPLY",calc("MULTIPLY",remap_node(field,.43,.64),upper),lower),.32)
 vol=nodes.new("ShaderNodeVolumePrincipled");vol.inputs["Color"].default_value=(.97,.98,1,1);vol.inputs["Anisotropy"].default_value=.48
 links.new(density,vol.inputs["Density"]);out=nodes.new("ShaderNodeOutputMaterial");links.new(vol.outputs["Volume"],out.inputs["Volume"])
 bpy.ops.mesh.primitive_cube_add(size=1,location=(0,0,-33))
@@ -270,7 +281,7 @@ cr.elements[0].position=0;cr.elements[0].color=(.06,.20,.52,1)
 cr.elements[1].position=1;cr.elements[1].color=(.19,.35,.55,1)
 cr.elements.new(.30).color=(.09,.32,.73,1);cr.elements.new(.50).color=(.58,.76,.96,1);cr.elements.new(.68).color=(.27,.49,.78,1)
 wl.new(remap.outputs["Result"],gradient.inputs[0])
-bg=wn.get("Background");bg.inputs["Strength"].default_value=.75;wl.new(gradient.outputs["Color"],bg.inputs["Color"])
+bg=wn.get("Background");bg.inputs["Strength"].default_value=1.05;wl.new(gradient.outputs["Color"],bg.inputs["Color"])
 visible=wn.new("ShaderNodeBackground");visible.inputs["Strength"].default_value=1.0;wl.new(gradient.outputs["Color"],visible.inputs["Color"])
 lp=wn.new("ShaderNodeLightPath");mix=wn.new("ShaderNodeMixShader");wl.new(lp.outputs["Is Camera Ray"],mix.inputs[0]);wl.new(bg.outputs[0],mix.inputs[1]);wl.new(visible.outputs[0],mix.inputs[2]);wl.new(mix.outputs[0],wn.get("World Output").inputs["Surface"])
 
@@ -284,7 +295,7 @@ fill=put(bpy.context.object,env); aim(fill,(0,0,0)); fill.data.energy=1050; fill
 scene.render.engine="CYCLES"; scene.cycles.device="CPU"; scene.cycles.samples=80 if QUALITY=="studio" else 40
 scene.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1";
 if not scene.cycles.use_denoising: scene.cycles.samples=128 if QUALITY=="studio" else 64
-scene.cycles.max_bounces=8; scene.cycles.volume_bounces=2; scene.cycles.volume_step_rate=2.0
+scene.cycles.max_bounces=8; scene.cycles.volume_bounces=3; scene.cycles.volume_step_rate=2.0
 scene.render.resolution_x=1440 if QUALITY=="studio" else 960
 scene.render.resolution_y=900 if QUALITY=="studio" else 600
 scene.render.resolution_percentage=100; scene.render.image_settings.file_format="PNG"; scene.render.filepath=str(OUT/"exterior.png")
@@ -309,6 +320,6 @@ for name,loc,target,lens in [
     bpy.ops.render.render(write_still=True)
 o.hide_render=False
 meshes=[o for o in air.objects if o.type=="MESH"]
-manifest={"blender":bpy.app.version_string,"quality":QUALITY,"denoising":scene.cycles.use_denoising,"samples":scene.cycles.samples,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model and UV roughness; no third-party assets","release":"4.1A","cloud_mode":"continuous world-space volume","review_views":8}
+manifest={"blender":bpy.app.version_string,"quality":QUALITY,"denoising":scene.cycles.use_denoising,"samples":scene.cycles.samples,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model and UV roughness; no third-party assets","release":"4.1B","cloud_mode":"continuous world-space volume","review_views":8}
 (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
 print(json.dumps(manifest))

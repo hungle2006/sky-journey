@@ -1,5 +1,5 @@
 """Original procedural cabin and cockpit, exported independently for real-time web rendering."""
-import bpy, math, os, json
+import bpy, math, os, json, numpy as np
 from pathlib import Path
 from mathutils import Vector, Matrix
 OUT=Path(__file__).resolve().parents[1]/"output"
@@ -19,6 +19,61 @@ def box(name,loc,size,m,bevel=.035):
         bpy.ops.object.modifier_apply(modifier=b.name)
         n=o.modifiers.new("Weighted normals","WEIGHTED_NORMAL");bpy.ops.object.modifier_apply(modifier=n.name)
     return o
+def mesh_obj(name,vs,fs,m,smooth=True):
+    me=bpy.data.meshes.new(name);me.from_pydata(vs,[],fs);me.update()
+    ob=bpy.data.objects.new(name,me);bpy.context.collection.objects.link(ob);me.materials.append(m)
+    for face in me.polygons:face.use_smooth=smooth
+    return ob
+def rail(name,points,m,radius=.012,closed=False):
+    cu=bpy.data.curves.new(name,"CURVE");cu.dimensions="3D";cu.bevel_depth=radius;cu.bevel_resolution=2
+    sp=cu.splines.new("POLY");sp.points.add(len(points)-1)
+    for p,xyz in zip(sp.points,points):p.co=(*xyz,1)
+    sp.use_cyclic_u=closed;ob=bpy.data.objects.new(name,cu);bpy.context.collection.objects.link(ob);cu.materials.append(m);return ob
+def cushion(name,loc,size,m,exponent=.52,tilt=0):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24,ring_count=12,location=loc)
+    ob=bpy.context.object;ob.name=name
+    for v in ob.data.vertices:
+        for axis in range(3):
+            q=v.co[axis];v.co[axis]=math.copysign(abs(q)**exponent,q)*size[axis]/2
+    ob.rotation_euler.y=tilt;ob.data.materials.append(m)
+    for f in ob.data.polygons:f.use_smooth=True
+    return ob
+def tube_x(name,x0,x1,profile,m):
+    vs=[(x,y,z) for x in (x0,x1) for y,z in profile];n=len(profile)
+    fs=[(k,k+1,n+k+1,n+k) for k in range(n-1)]
+    return mesh_obj(name,vs,fs,m)
+def cabin_y(z):
+    return 2.04*math.sqrt(max(.12,1-((z-1.15)/1.76)**2))
+def window_section(x,side,wall,rim):
+    # Each wall tile surrounds a genuine oval aperture.
+    N=64;angles=sorted(set([2*math.pi*k/N for k in range(N)]+[(math.atan2(dz,dx)%(2*math.pi)) for dx in [-.5,.5] for dz in [-.35,.35]]));N=len(angles)
+    vs=[]
+    for ring in (0,1,2,3):
+        for t in angles:
+            dx=math.cos(t);dz=math.sin(t)
+            if ring==0:
+                f=1/max(abs(dx)/.5,abs(dz)/.35);xx=x+dx*f;z=1.24+dz*f;offset=0
+            else:
+                rx,rz,offset=[(.235,.268,0),(.202,.235,-.055),(.177,.208,-.075)][ring-1]
+                xx=x+rx*math.copysign(abs(dx)**.76,dx);z=1.24+rz*math.copysign(abs(dz)**.76,dz)
+            vs.append((xx,side*(cabin_y(z)+offset),z))
+    fs=[]
+    for ring in range(3):
+        for k in range(N):
+            face=(ring*N+k,ring*N+(k+1)%N,(ring+1)*N+(k+1)%N,(ring+1)*N+k)
+            fs.append(face if side>0 else face[::-1])
+    ob=mesh_obj("Curved wall with open oval window",vs,fs,wall);ob.data.materials.append(rim)
+    for f in ob.data.polygons:
+        if f.index>=N:f.material_index=1
+def fabric_texture(m):
+    N=256;u,v=np.meshgrid(np.arange(N)/N,np.arange(N)/N)
+    weave=.025*np.sin(2*np.pi*u*64)*np.cos(2*np.pi*v*64)+.012*np.sin(2*np.pi*v*32)
+    rgba=np.ones((N,N,4),np.float32)
+    rgba[:,:,:3]=np.clip(np.array([.18,.29,.39])[None,None,:]+weave[:,:,None],0,1)
+    im=bpy.data.images.new("Original woven textile",width=N,height=N,alpha=True)
+    im.colorspace_settings.name="sRGB";im.pixels.foreach_set(rgba.ravel());im.pack()
+    n=m.node_tree.nodes.new("ShaderNodeTexImage");n.image=im
+    m.node_tree.links.new(n.outputs["Color"],m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 def aim(o,t):o.rotation_euler=(Vector(t)-o.location).to_track_quat("-Z","Y").to_euler()
 def light(name,loc,target,power,size,color):
     bpy.ops.object.light_add(type="AREA",location=loc);o=bpy.context.object;o.name=name;aim(o,target);o.data.energy=power;o.data.size=size;o.data.color=color
@@ -50,12 +105,19 @@ def text_panel(name,body,loc,size,mat):
     cu.materials.append(mat)
 def seat(x,y,p,cockpit=False):
     width=.58 if cockpit else .46
-    box("Seat pedestal",(x,y,.30),(.42,width*.73,.50),p["Satin aluminum"],.055)
-    box("Seat cushion",(x,y,.61),(.62,width,.16),p["Navy woven upholstery"],.07)
-    back=box("Contoured seat back",(x-.31,y,1.02),(.16,width,.80),p["Navy woven upholstery"],.07);back.rotation_euler.y=-.10
-    box("Headrest",(x-.34,y,1.41),(.16,width*.86,.25),p["Warm ivory headrest"],.06)
-    for side in [-1,1]:
-        box("Armrest",(x+.03,y+side*(width/2+.025),.84),(.48,.075,.08),p["Dark console"],.025)
+    cloth=p["Navy woven upholstery"];dark=p["Dark console"];metal=p["Satin aluminum"]
+    for sy in [-1,1]:
+        rail("Seat support rail",[(x-.24,y+sy*width*.36,.05),(x-.20,y+sy*width*.36,.39),(x+.16,y+sy*width*.36,.47)],metal,.025)
+    cushion("Sculpted seat cushion",(x,y,.57),(.62,width,.19),cloth,.55)
+    cushion("Curved seat back",(x-.31,y,1.00),(.19,width,.84),cloth,.58,-.10)
+    cushion("Headrest",(x-.35,y,1.39),(.20,width*.88,.27),p["Warm ivory headrest"],.63,-.10)
+    for sy in [-1,1]:
+        box("Armrest",(x+.015,y+sy*(width/2+.025),.82),(.48,.065,.07),dark,.022)
+        rail("Upholstery piping",[(x-.365,y+sy*(width*.45),.69),(x-.40,y+sy*(width*.47),1.03),(x-.44,y+sy*(width*.43),1.29)],p["Warm ivory headrest"],.004)
+    if not cockpit:
+        box("Folded tray table",(x-.425,y,.99),(.055,width*.78,.34),p["Porcelain sidewall"],.025)
+        box("Tray latch",(x-.46,y,1.16),(.025,.08,.035),dark,.006)
+        cushion("Seat back pocket",(x-.435,y,.72),(.075,width*.76,.21),dark,.5)
 def export_scene(s,name,loc,target,lens):
     # Export mesh only; cameras and area lights are recreated by the viewer.
     bpy.ops.object.select_all(action="DESELECT")
@@ -73,30 +135,34 @@ def export_scene(s,name,loc,target,lens):
     s.render.filepath=str(OUT/(name+".png"))
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(name+".blend")),compress=False);bpy.ops.render.render(write_still=True)
     return {"objects":sum(o.type=="MESH" for o in s.objects),"resolution":[s.render.resolution_x,s.render.resolution_y]}
-s=reset();p=palette();ivory=p["Porcelain sidewall"];carpet=p["Slate carpet"];led=p["LED warm"]
+s=reset();p=palette();fabric_texture(p["Navy woven upholstery"]);ivory=p["Porcelain sidewall"];carpet=p["Slate carpet"];led=p["LED warm"]
 box("Cabin floor",(0,0,-.08),(15,4.15,.16),carpet)
-box("Cabin ceiling",(0,0,2.55),(15,4.15,.18),ivory)
-box("Forward bulkhead",(7.4,0,1.25),(.18,4.1,2.5),ivory)
+box("Forward bulkhead",(7.4,0,1.25),(.18,3.5,2.5),ivory)
+# Continuous curved shell with genuine openings; longitudinal ceiling panel.
+tube_x("Curved ceiling",-7.5,7.5,[(y,2.68-.30*(abs(y)/1.45)**2) for y in np.linspace(-1.45,1.45,33)],ivory)
 for side in [-1,1]:
-    y=side*2.04
-    box("Lower sidewall",(0,y,.48),(15,.15,.96),ivory);box("Upper sidewall",(0,y,1.98),(15,.15,1.04),ivory)
-    # Open gaps between wall posts are actual windows, not painted-on ovals.
-    for i in range(15):
-        x=-7+i
-        box("Window post",(x,y,1.19),(.54,.16,.50),ivory,.05)
-    for i in range(14):
-        x=-6.5+i
-        for z in [1.00,1.44]:box("Window rim",(x,y-side*.08,z),(.49,.10,.08),p["Satin aluminum"],.025)
-        for xx in [x-.25,x+.25]:box("Window rim",(xx,y-side*.08,1.22),(.08,.10,.43),p["Satin aluminum"],.025)
-    box("Overhead luggage compartment",(0,side*1.48,2.28),(14.7,.91,.38),ivory,.15)
-    box("Indirect ceiling LED",(0,side*.94,2.46),(14.6,.045,.04),led,.01)
+    tube_x("Curved lower sidewall",-7.5,7.5,[(side*cabin_y(z),z) for z in np.linspace(0,.89,18)],ivory)
+    tube_x("Curved upper sidewall",-7.5,7.5,[(side*cabin_y(z),z) for z in np.linspace(1.59,2.57,18)],ivory)
+    for n in range(15):
+        x=-7+n;window_section(x,side,ivory,p["Satin aluminum"])
+        box("Window shade handle",(x,side*(cabin_y(1.54)-.08),1.54),(.12,.035,.035),ivory,.012)
+    for n in range(10):
+        x=-6.75+n*1.5
+        cushion("Contoured overhead bin",(x,side*1.40,2.26),(1.48,.89,.48),ivory,.55)
+        box("Luggage bin latch",(x,side*.96,2.22),(.18,.045,.045),p["Satin aluminum"],.015)
+        box("Passenger service panel",(x,side*.96,2.05),(.65,.18,.08),ivory,.02)
+        for d in [-.15,0,.15]:
+            cushion("Reading light",(x+d,side*.96,2.005),(.065,.065,.035),led,.8)
+    box("Indirect ceiling LED",(0,side*.90,2.48),(14.6,.045,.04),led,.01)
     for i in range(8):
         x=-5.1+i*1.50
         for yy in [.69,1.22,1.75]:seat(x,side*yy,p)
         light("Window daylight",(x,side*2.65,1.62),(x,0,.9),75,1.1,(.66,.80,1))
 for x in [-4,0,4]:light("Cabin ceiling softbox",(x,0,2.39),(x,0,.5),170,2,(1,.87,.68))
 cabin=export_scene(s,"cabin",(-6.9,0,1.75),(5.5,0,1.42),22)
-s=reset();p=palette();ivory=p["Porcelain sidewall"];dark=p["Dark console"];cyan=p["Display cyan"];amber=p["Display amber"]
+# Additional actual window-seat render at the eye position used by web.
+cam=s.camera;cam.location=(-3.35,1.66,1.34);aim(cam,(-3.10,3.6,1.20));cam.data.lens=28;s.render.filepath=str(OUT/"cabin-window.png");bpy.ops.render.render(write_still=True)
+s=reset();p=palette();fabric_texture(p["Navy woven upholstery"]);ivory=p["Porcelain sidewall"];dark=p["Dark console"];cyan=p["Display cyan"];amber=p["Display amber"]
 box("Cockpit floor",(0,0,-.06),(6.0,3.65,.12),p["Slate carpet"]);box("Cockpit ceiling",(.1,0,2.45),(5.8,3.6,.16),ivory)
 for side in [-1,1]:
     box("Sidewall",(0,side*1.80,.57),(5.8,.16,1.14),ivory)
@@ -109,14 +175,35 @@ box("Glare shield",(1.30,0,1.34),(.78,3.52,.13),dark,.055)
 box("Center windshield frame",(2.72,0,1.87),(.13,.09,1.04),ivory,.025)
 box("Windshield header",(2.66,0,2.37),(.18,3.42,.13),ivory,.03)
 box("Windshield sill",(2.66,0,1.43),(.18,3.42,.12),ivory,.03)
-for i,y in enumerate([-1.27,-.49,.49,1.27]):
+def screen(i,y):
     box("Screen bezel",(1.31,y,.96),(.12,.67,.55),p["Satin aluminum"],.035)
-    box("Avionics display",(1.24,y,.96),(.025,.59,.47),p["Display blue"],.012)
-    for z in [.82,.94,1.06]:box("Display horizon line",(1.222,y,z),(.009,.43,.010),cyan,.001)
-    for j in range(5):
-        box("Scale tick",(1.22,y-.24,.79+j*.075),(.009,.045,.008),amber,.001)
-    text_panel("Instrument legend",["PFD","NAV","SYS","PFD"][i],(1.211,y,1.15),.07,cyan)
-    text_panel("Speed readout","250",(1.211,y,.97),.095,amber)
+    # UV-mapped display plane is replaced by a live canvas in Three.js.
+    name=["PFD_L","NAV","ENGINE","PFD_R"][i]
+    ob=mesh_obj("LIVE_"+name,[(1.235,y-.294,.725),(1.235,y+.294,.725),(1.235,y+.294,1.195),(1.235,y-.294,1.195)],[(3,2,1,0)],p["Display blue"],False)
+    uv=ob.data.uv_layers.new(name="ScreenUV")
+    for loop in ob.data.loops:
+        co=ob.data.vertices[loop.vertex_index].co;uv.data[loop.index].uv=((y+.294-co.y)/.588,(co.z-.725)/.47)
+    # Static Blender preview is a separate textured material (web replaces it).
+    m=material("LIVE_"+name,(.025,.035,.045),0,.7)
+    N=256;pix=np.ones((N,N,4),np.float32);pix[:,:,:3]=(.025,.045,.06)
+    if name.startswith("PFD"):
+        pix[30:128,52:204,:3]=(.32,.21,.10);pix[128:226,52:204,:3]=(.12,.40,.68)
+        pix[126:130,52:204,:3]=(.9,.9,.9)
+        for k in range(58,210,22):pix[k:k+2,104:152,:3]=(.8,.85,.9)
+    elif name=="NAV":
+        yy,xx=np.ogrid[:N,:N];rr=np.sqrt((xx-128)**2+(yy-116)**2)
+        pix[(abs(rr-64)<1.2)|(abs(rr-94)<1.2),:3]=(.2,.55,.45)
+        pix[42:212,126:130,:3]=(.3,.95,.65)
+    else:
+        yy,xx=np.ogrid[:N,:N]
+        for x in (75,181):
+            rr=np.sqrt((xx-x)**2+(yy-146)**2);pix[(abs(rr-43)<2)&(yy>116),:3]=(.25,.8,.55)
+            pix[65:115,x-12:x+12,:3]=(.15,.58,.3)
+    im=bpy.data.images.new("Preview "+name,width=N,height=N,alpha=True);im.colorspace_settings.name="sRGB";im.pixels.foreach_set(pix.ravel());im.pack()
+    n=m.node_tree.nodes.new("ShaderNodeTexImage");n.image=im;pr=m.node_tree.nodes.get("Principled BSDF")
+    m.node_tree.links.new(n.outputs["Color"],pr.inputs["Base Color"]);m.node_tree.links.new(n.outputs["Color"],pr.inputs["Emission Color"]);pr.inputs["Emission Strength"].default_value=1.5
+    ob.data.materials[0]=m
+for idx,y in enumerate([-1.27,-.49,.49,1.27]):screen(idx,y)
 box("Center pedestal",(.15,0,.72),(1.60,.48,.55),dark,.08)
 for y in [-.11,.11]:
     box("Throttle lever",(.35,y,1.09),(.10,.08,.27),p["Satin aluminum"],.018)
@@ -128,5 +215,5 @@ for i in range(6):
     for j in range(5):box("Overhead switch",(-.05+i*.24,-.40+j*.20,2.21),(.08,.07,.05),p["Satin aluminum"],.008)
 light("Windshield daylight",(3.5,0,2.4),(0,0,.8),350,3,(.75,.86,1))
 light("Cockpit fill",(-1.5,0,2.25),(1.3,0,1),100,2,(1,.85,.68))
-cockpit=export_scene(s,"cockpit",(-2.65,0,1.68),(2.0,0,1.22),22)
+cockpit=export_scene(s,"cockpit",(-.36,-.82,1.60),(2.10,-.63,1.38),22)
 (OUT/"interior-manifest.json").write_text(json.dumps({"cabin":cabin,"cockpit":cockpit},indent=2))

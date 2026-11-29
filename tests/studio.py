@@ -12,7 +12,7 @@ for name in ("cabin","cockpit"):
     assert not any("uri" in x for x in g.get("buffers",[]))
     assert (p/(name+".blend")).read_bytes()[:7]==b"BLENDER"
     results[name]={"meshes":len(g["meshes"]),"bytes":len(b)}
-for name in ("exterior-rear","exterior-side","exterior-top","exterior-front","exterior-quarter","detail-engine","detail-nose","cabin","cockpit"):
+for name in ("exterior-rear","exterior-side","exterior-top","exterior-front","exterior-quarter","detail-engine","detail-nose","cabin","cabin-window","cockpit"):
     b=(p/(name+".png")).read_bytes()
     assert b[:8]==b"\x89PNG\r\n\x1a\n"
     assert len(b)>10000
@@ -25,6 +25,7 @@ g=json.loads(b[20:20+n])
 assert any("roughness" in x.get("name","").lower() for x in g.get("images",[])) or any("metallicRoughnessTexture" in x.get("pbrMetallicRoughness",{}) for x in g["materials"]), "PBR texture missing"
 assert sum("Nacelle | hollow annular wall" in x.get("name","") for x in g["nodes"])==2
 assert all("uri" not in x for x in g.get("images",[]))
+assert len(g.get("images",[]))>=2, "Livery and roughness maps required"
 results["aircraft_texture_count"]=len(g.get("images",[]))
 results["hollow_nacelle_count"]=2
 (p/"studio-checks.json").write_text(json.dumps(results,indent=2))

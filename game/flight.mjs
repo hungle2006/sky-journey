@@ -55,7 +55,9 @@ export function advance(f,seconds,controls={}){
   f.velocity=mix(f.velocity,speed,k);f.altitude=mix(f.altitude,clamp(targetAlt+(f.auto?0:f.pitch*3200),0,12000),ka);
   f.travel=Math.min(f.route.distance,f.travel+Math.max(0,f.velocity)*dt/3600*Math.cos(f.trackOffset*rad));
   f.progress=f.travel/f.route.distance;f.position=f.route.point(f.progress);f.elapsed+=dt;
-  const next=f.route.point(Math.min(1,f.progress+.002));f.heading=normHeading(bearing(f.position,next)+f.trackOffset);
+  const next=f.route.point(Math.min(1,f.progress+.002));
+  const anchor=f.progress>=1-1e-9?f.route.point(.9999):f.position;
+  f.heading=normHeading(bearing(anchor,next)+f.trackOffset);
   f.eta=Math.max(0,(f.route.distance-f.travel)/Math.max(180,f.velocity)*60);
   if(f.travel>=f.route.distance-1e-7){f.travel=f.route.distance;f.progress=1;f.position=f.route.end;f.velocity=0;f.altitude=0;f.pitch=0;f.bank=0;f.throttle=0;f.eta=0;f.phase="arrival";f.active=false;}
  }return f;

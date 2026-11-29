@@ -28,6 +28,11 @@ jobs:
       PYTHONUNBUFFERED: '1'
     steps:
       - uses: actions/checkout@v4
+      - name: Cache verified Blender archive
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/sky-blender
+          key: sky-blender-4.5.3-linux-x64-v1
       - name: Install official Blender 4.5 LTS or Ubuntu fallback
         shell: bash
         run: |
@@ -35,14 +40,25 @@ jobs:
           version=4.5.3
           archive="blender-$version-linux-x64.tar.xz"
           base="https://download.blender.org/release/Blender4.5"
-          cd "$RUNNER_TEMP"
-          if curl -fsSL --retry 2 --connect-timeout 15 --max-time 240 "$base/$archive" -o "$archive" &&
-             curl -fsSL --retry 2 --connect-timeout 15 --max-time 30 "$base/blender-$version.sha256" -o blender.sha256 &&
-             grep -E "[ *]$archive$" blender.sha256 | sha256sum --check --strict &&
-             tar -xJf "$archive"; then
+          cache="$HOME/.cache/sky-blender"
+          mkdir -p "$cache"
+          cd "$cache"
+          valid() {
+            [[ -s "$archive" && -s blender.sha256 ]] &&
+              grep -E "[ *]$archive$" blender.sha256 | sha256sum --check --strict
+          }
+          if ! valid; then
+            rm -f "$archive" blender.sha256
+            if curl -fsSL --retry 2 --retry-all-errors --connect-timeout 15 --max-time 45 "$base/blender-$version.sha256" -o blender.sha256; then
+              if ! curl -fsSL --retry 2 --connect-timeout 15 --max-time 240 "$base/$archive" -o "$archive" || ! valid; then rm -f "$archive"; fi
+            fi
+          fi
+          if valid && tar -xJf "$archive" -C "$RUNNER_TEMP"; then
             echo "$RUNNER_TEMP/blender-$version-linux-x64" >> "$GITHUB_PATH"
           else
-            echo "::warning::Official archive unavailable; using Ubuntu Blender without denoising if required"
+            rm -f "$archive" blender.sha256
+            if [[ "$SKY_QUALITY" == studio ]]; then echo "::error::Studio requires verified Blender 4.5.3"; exit 1; fi
+            echo "::warning::Official archive unavailable; preview-only Ubuntu fallback"
             sudo apt-get update
             sudo apt-get install -y blender python3-numpy
             echo "PYTHONPATH=/usr/lib/python3/dist-packages" >> "$GITHUB_ENV"
@@ -58,6 +74,7 @@ jobs:
           if blender -b "${args[@]}" --python-exit-code 1 --python blender/preflight.py -- denoise; then
             echo "SKY_DENOISE=1" >> "$GITHUB_ENV"
           else
+            if [[ "$SKY_QUALITY" == studio ]]; then echo "::error::Studio requires working denoising"; exit 1; fi
             echo "::warning::Denoise preflight failed; testing CPU render without denoising"
             blender -b "${args[@]}" --python-exit-code 1 --python blender/preflight.py -- raw
             echo "SKY_DENOISE=0" >> "$GITHUB_ENV"
@@ -68,6 +85,7 @@ jobs:
         run: |
           node tests/flight.test.mjs
           node tests/world.test.mjs
+          node tests/all-routes.test.mjs
       - name: Build and render in Blender
         shell: bash
         run: |

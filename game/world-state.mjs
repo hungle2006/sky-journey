@@ -17,7 +17,7 @@ export function sceneryState(f){
  const groundY=-4.18-altitude*.065;
  const groundVisible=altitude<3800&&f.phase!=="cruise";
  const cloudVisible=altitude>1100;
- const gear=f.phase==="gate"||f.phase==="taxi"||f.phase==="arrival"?1:f.phase==="takeoff"?1-smooth(altitude/130):f.phase==="approach"?smooth(1-altitude/1300):0;
+ const gear=f.phase==="gate"||f.phase==="taxi"||f.phase==="arrival"?1:f.phase==="takeoff"||f.phase==="climb"?1-smooth((altitude-80)/420):f.phase==="approach"?smooth(1-altitude/1300):0;
  return {code,inbound,x,groundY,groundVisible,cloudVisible,gear:clamp(gear,0,1)};
 }
 export const profiles={

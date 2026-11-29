@@ -35,10 +35,10 @@ def cylinder(name,loc,r,depth,m,vertices=12):
 # Ground reference is z=0. Aircraft wheels are positioned at it in Three.js.
 box("Main runway", (0,0,-.12),(1600,48,.24),asphalt)
 box("Parallel taxiway", (0,85,-.1),(1540,25,.20),asphalt)
-box("Terminal apron",(-160,139,-.08),(630,95,.16),concrete)
+box("Terminal apron",(-160,142,-.08),(630,89,.16),concrete)
 for x in [-560,0,560]:
-    box("Runway connector",(x,42,-.08),(24,86,.16),asphalt)
-    box("Connector center stripe",(x,42,.035),(.24,82,.04),yellow)
+    box("Runway connector",(x,48.25,-.08),(24,48.5,.16),asphalt)
+    box("Connector center stripe",(x,48.25,.035),(.24,48,.04),yellow)
 box("Taxiway center stripe",(0,85,.035),(1500,.28,.04),yellow)
 for y in [-22,22]:box("Runway edge stripe",(0,y,.035),(1560,.32,.04),white)
 for x in range(-690,691,54):box("Runway centerline",(x,0,.035),(24,.58,.035),white)
@@ -55,13 +55,17 @@ box("Concourse roof",(-160,181,14.7),(286,34,1.4),roof,.65)
 box("Terminal plinth",(-160,181,.8),(280,32,1.6),concrete,.12)
 for x in range(-292,-19,12):
     box("Facade mullion",(x,165.85,7),(.42,.52,12),steel)
-    box("Facade horizontal frame",(x,165.65,8.2),(12,.28,.24),steel)
+    box("Facade horizontal frame",(x,165.65,8.2),(11.5,.28,.24),steel)
+    for z in [3.5,10.7]:box("Window spandrel",(x,165.57,z),(11.5,.18,.52),roof)
 for x in [-270,-220,-170,-120,-70]:
     box("Gate corridor",(x,150,6),(8,30,4.2),glass,.3)
     box("Gate corridor roof",(x,150,8.4),(9,31,.65),roof,.15)
     box("Jet bridge", (x-8,130,4.7),(19,5.8,3.1),steel,.25)
     cylinder("Bridge support",(x-6,130,1.9),.65,3.8,steel)
     for dx in [-13,13]:box("Apron stand guide",(x+dx,127,.04),(.22,34,.04),yellow)
+for x in [-275,-225,-175,-125,-75]:
+    box("Terminal canopy support",(x,157,3.8),(.55,.55,7.6),steel,.08)
+    box("Roof canopy segment",(x,157,8),(24,13,.6),roof,.16)
 for x in [45,95]:
     box("Maintenance hangar",(x,180,8),(42,36,16),concrete,.3)
     box("Hangar roof",(x,180,16.1),(44,38,.7),roof,.2)
@@ -78,6 +82,13 @@ for x in [-250,-150,-50]:
         for dy in [-1,1]:
             ob=cylinder("Service wheel",(x+dx,117+dy,.48),.48,.23,dark);ob.rotation_euler.x=math.pi/2
 # Export before adding preview-only grass and lights.
+# Verify primary paving footprints do not overlap.
+primary=[o for o in s.objects if o.name.startswith(("Main runway","Parallel taxiway","Terminal apron","Runway connector"))]
+for idx,u in enumerate(primary):
+    for v in primary[idx+1:]:
+        dx=min(u.location.x+u.dimensions.x/2,v.location.x+v.dimensions.x/2)-max(u.location.x-u.dimensions.x/2,v.location.x-v.dimensions.x/2)
+        dy=min(u.location.y+u.dimensions.y/2,v.location.y+v.dimensions.y/2)-max(u.location.y-u.dimensions.y/2,v.location.y-v.dimensions.y/2)
+        assert dx<.001 or dy<.001,(u.name,v.name,dx,dy)
 bpy.ops.object.select_all(action="SELECT")
 bpy.ops.export_scene.gltf(filepath=str(OUT/"airport.glb"),export_format="GLB",use_selection=True,export_draco_mesh_compression_enable=False)
 count=sum(o.type=="MESH" for o in s.objects)
@@ -88,6 +99,7 @@ def aim(o,t):o.rotation_euler=(Vector(t)-o.location).to_track_quat("-Z","Y").to_
 bpy.ops.object.light_add(type="SUN",location=(200,-180,280));sun=bpy.context.object;aim(sun,(0,0,0));sun.data.energy=2.5;sun.data.angle=.06
 bpy.ops.object.camera_add(location=(100,-245,125));cam=bpy.context.object;aim(cam,(-95,95,4));cam.data.lens=41;cam.data.clip_end=3000;s.camera=cam
 s.render.engine="CYCLES";s.cycles.device="CPU";s.cycles.samples=48 if os.environ.get("SKY_QUALITY")=="studio" else 24;s.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1"
+if not s.cycles.use_denoising:s.cycles.samples*=2
 s.render.resolution_x=960;s.render.resolution_y=600;s.render.resolution_percentage=100;s.render.image_settings.file_format="PNG";s.view_settings.view_transform="AgX"
 s.render.filepath=str(OUT/"airport.png");bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"airport.blend"),compress=False);bpy.ops.render.render(write_still=True)
 (OUT/"airport-manifest.json").write_text(json.dumps({"meshes":count,"fictional":True,"runway_visual_length":1600,"source":"Original procedural assets"},indent=2))

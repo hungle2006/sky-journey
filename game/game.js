@@ -23,9 +23,9 @@ const loader=new GLTFLoader(),models={};
 const world=createWorld(scene);
 const atmosphere=createAtmosphere(renderer,scene,sun,hemi);atmosphere.initialize();
 let instruments=null;const wingView=new THREE.Group();scene.add(wingView);wingView.visible=false;
-const interiorLight=new THREE.PointLight(0xffe4bd,9,18,2);interiorLight.position.set(-2,2.2,0);scene.add(interiorLight);interiorLight.visible=false;
+const interiorLight=new THREE.PointLight(0xffebd5,4,18,2);interiorLight.position.set(-2,2.2,0);scene.add(interiorLight);interiorLight.visible=false;
 let view="aircraft",yaw=.92,elev=.2,dist=61,lookYaw=0,lookPitch=0,flight=newFlight(makeRoute("DAD","NRT")),viewToken=0;
-const pending={},fans=[];let simTime=0,uiClock=0;
+const pending={},fans=[],surfaces=[],lamps=[];let simTime=0,uiClock=0;
 const small=matchMedia("(max-width:800px)");
 let stamps=[];try{stamps=JSON.parse(localStorage.getItem("sky-stamps")||"[]");if(!Array.isArray(stamps))stamps=[]}catch{}
 const keys=new Set(), clamp=THREE.MathUtils.clamp;
@@ -73,7 +73,7 @@ function batchAircraft(model){
  // Batch only stationary opaque meshes; fan pivots and translucent surfaces stay independent.
  model.updateMatrixWorld(true);const inv=model.matrixWorld.clone().invert(),groups=new Map();let before=0,removed=0;
  model.traverse(o=>{if(!o.isMesh)return;before++;if(!o.geometry||Array.isArray(o.material)||o.material.transparent||o.material.transmission>0)return;
- for(let p=o;p&&p!==model;p=p.parent)if(fans.includes(p))return;
+ for(let p=o;p&&p!==model;p=p.parent)if(fans.includes(p)||surfaces.some(s=>s.pivot===p)||lamps.some(l=>l.mesh===p))return;
  const key=o.material.uuid+"|"+Object.keys(o.geometry.attributes).sort().join(",")+"|"+Boolean(o.geometry.index);
  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o)});
  for(const list of groups.values()){if(list.length<2)continue;
@@ -84,12 +84,22 @@ function batchAircraft(model){
  document.body.dataset.aircraftMeshesBefore=String(before);document.body.dataset.aircraftMeshesAfter=String(before-removed);
 }
 function prepareAircraft(model){
- model.updateMatrixWorld(true);const blades=[[],[]];
+ model.updateMatrixWorld(true);const blades=[[],[]],moving=[];
  model.traverse(o=>{if(!o.isMesh)return;
  if(/Main.swept.wing|Upturned.winglet|Navigation.lamp/.test(o.name)){const copy=new THREE.Mesh(o.geometry,o.material);copy.matrix.copy(o.matrixWorld);copy.matrixAutoUpdate=false;wingView.add(copy)}
+ if(/Moving.flap|Moving.aileron/.test(o.name))moving.push(o);
+ if(/Navigation.lamp|Wing.strobe|Beacon.upper|Beacon.lower/.test(o.name)&&!Array.isArray(o.material)){o.material=o.material.clone();const c=o.material.color.clone();o.material.emissive.copy(c);o.material.emissiveIntensity=.45;lamps.push({mesh:o,flash:/strobe|beacon/i.test(o.name)})}
  if(/Swept.fan.blade|Fan.spinner/.test(o.name)){const center=new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());blades[center.z<0?0:1].push(o)}});
  for(let j=0;j<2;j++){if(!blades[j].length)continue;const pivot=new THREE.Group();pivot.position.set(4.04,-2.15,j===0?-5:5);model.add(pivot);pivot.updateMatrixWorld(true);for(const blade of blades[j])pivot.attach(blade);fans.push(pivot)}
- document.body.dataset.fanGroups=String(fans.length);wingView.position.set(-2,-1.6,0);batchAircraft(model);
+ for(const o of moving){
+ const center=new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()),sign=Math.sign(center.z)||1,flap=/flap/i.test(o.name);
+ const p1=flap?new THREE.Vector3(3.8-7*.7225,-.4,sign*4.8):new THREE.Vector3(.7-4.4*.7225,.05,sign*10.2);
+ const p2=flap?new THREE.Vector3(.7-4.4*.7225,.05,sign*10.2):new THREE.Vector3(-2.9-1.6*.7225,.75,sign*16.8);
+ const axis=p2.clone().sub(p1).normalize(),pivot=new THREE.Group();pivot.position.copy(p1);model.add(pivot);pivot.updateMatrixWorld(true);pivot.attach(o);
+ const windowPivot=new THREE.Group();windowPivot.position.copy(p1);wingView.add(windowPivot);const copy=new THREE.Mesh(o.geometry,o.material);copy.position.copy(o.position);copy.quaternion.copy(o.quaternion);copy.scale.copy(o.scale);windowPivot.add(copy);
+ surfaces.push({pivot,windowPivot,axis,sign,flap,angle:0});
+ }
+ document.body.dataset.surfaceCount=String(surfaces.length);document.body.dataset.fanGroups=String(fans.length);wingView.position.set(-2,-1.6,0);batchAircraft(model);
 }
 async function loadModel(name){
  if(models[name])return models[name];if(pending[name])return pending[name];
@@ -145,7 +155,7 @@ function frame(now){if(capture)return;frameId=requestAnimationFrame(frame);if(fe
  }
  const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
- if(models.aircraft){models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
+ if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):($("period").value==="night"?2.3:.55);models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,0,0)}
  else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);target.set(5.5,1.42,0)}
  else if(view==="window"){camera.fov=67;camera.position.set(-3.10,1.37,-1.26);target.set(-3.0,1.16,-3.6)}

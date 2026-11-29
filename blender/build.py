@@ -197,12 +197,31 @@ def airfoil(name,sections,side=1,vertical=False,mats=None):
         for j in range(n): fs.append((i*n+j,i*n+(j+1)%n,(i+1)*n+(j+1)%n,(i+1)*n+j))
     fs.append(tuple((len(sections)-1)*n+j for j in range(n)))
     return mesh(name,vs,fs,mats or [white])
+def wing_segment(name,sections,side,start,end):
+    ts=[start+(end-start)*j/24 for j in range(25)]
+    outline=[(t,1) for t in ts]+[(t,-1) for t in reversed(ts) if t>0 and t<1]
+    vs=[]
+    for span,lead,chord,h,tr in sections:
+        for t,sign in outline:
+            thick=5*tr*chord*(.2969*math.sqrt(t)-.126*t-.3516*t*t+.2843*t**3-.1036*t**4)
+            vs.append((lead-chord*t,side*span,h+sign*thick))
+    n=len(outline);fs=[tuple(reversed(range(n)))]
+    for j in range(n):fs.append((j,(j+1)%n,n+(j+1)%n,n+j))
+    fs.append(tuple(n+j for j in range(n)))
+    return mesh(name,vs,fs,[white])
+wing_sections=[(1.15,5.2,9.0,-.65,.13),(4.8,3.8,7.0,-.4,.115),(10.2,.7,4.4,.05,.105),(16.8,-2.9,1.6,.75,.10),(17.1,-3.2,1.1,.82,.09)]
 for side in (-1,1):
-    airfoil("Main swept wing",[(1.15,5.2,9.0,-.65,.13),(4.8,3.8,7.0,-.4,.115),(10.2,.7,4.4,.05,.105),(16.8,-2.9,1.6,.75,.10),(17.1,-3.2,1.1,.82,.09)],side,mats=[white])
+    for k in range(4):
+        sections=wing_sections[k:k+2]
+        if k in (1,2):
+            wing_segment("Main swept wing fixed",sections,side,0,.72)
+            wing_segment("Moving flap" if k==1 else "Moving aileron",sections,side,.725,1)
+        else:wing_segment("Main swept wing fixed",sections,side,0,1)
     # upward winglet, separate slender airfoil
     w=airfoil("Upturned winglet",[(.78,-3.1,1.25,side*16.9,.10),(1.6,-3.5,.9,side*17.15,.10),(2.65,-4.05,.43,side*17.45,.08)],vertical=True,mats=[teal])
     airfoil("Horizontal stabilizer",[(.55,-11.7,5.0,.65,.13),(3.0,-12.7,3.3,.88,.11),(5.9,-14.5,1.35,1.16,.1)],side,mats=[white])
     sphere("Navigation lamp",(-3.15,side*17.08,.83),(.18,.11,.10),red if side<0 else green)
+    sphere("Wing strobe",(-4.1,side*16.9,1.05),(.10,.10,.08),white)
     # tapered engine pylon
     airfoil("Engine pylon",[(0,4.0,2.8,side*5.0,.13),(-1.6,3.9,2.3,side*5.0,.12),(-2.4,3.5,1.5,side*5.0,.13)],vertical=True,mats=[white])
     cy=side*5.0; cz=-2.15
@@ -232,6 +251,8 @@ for side in (-1,1):
     sphere("Exhaust cone",(.04,cy,cz),(.40,.36,.36),metal)
 airfoil("Vertical tail",[(1.35,-10.0,7.2,0,.13),(3.2,-11.4,5.0,0,.115),(6.9,-14.5,2.4,0,.10),(7.45,-15.2,1.4,0,.08)],vertical=True,mats=[navy])
 # A small fairing and dorsal antenna.
+sphere("Beacon upper",(1.1,0,2.03),(.18,.12,.09),red)
+sphere("Beacon lower",(1.1,0,-2.03),(.18,.12,.09),red)
 sphere("Wing root fairing",(-.4,0,-1.55),(6.4,2.15,.68),white)
 airfoil("Dorsal antenna",[(1.95,-4.1,.65,0,.13),(2.35,-4.38,.25,0,.13)],vertical=True,mats=[white])
 # Export only aircraft, converting curves to mesh for portable GLB.
@@ -320,6 +341,6 @@ for name,loc,target,lens in [
     bpy.ops.render.render(write_still=True)
 o.hide_render=False
 meshes=[o for o in air.objects if o.type=="MESH"]
-manifest={"blender":bpy.app.version_string,"quality":QUALITY,"denoising":scene.cycles.use_denoising,"samples":scene.cycles.samples,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model and UV roughness; no third-party assets","release":"4.1B","cloud_mode":"continuous world-space volume","review_views":8}
+manifest={"blender":bpy.app.version_string,"quality":QUALITY,"denoising":scene.cycles.use_denoising,"samples":scene.cycles.samples,"aircraft_objects":len(meshes),"vertices":sum(len(o.data.vertices) for o in meshes),"faces":sum(len(o.data.polygons) for o in meshes),"render":[scene.render.resolution_x,scene.render.resolution_y],"source":"Original procedural model and UV roughness; no third-party assets","release":"4.5","cloud_mode":"continuous world-space volume","review_views":8}
 (OUT/"manifest.json").write_text(json.dumps(manifest,indent=2),encoding="utf-8")
 print(json.dumps(manifest))

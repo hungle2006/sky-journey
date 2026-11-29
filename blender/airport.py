@@ -19,6 +19,8 @@ steel=mat("Terminal frame",(.31,.36,.39),.32,.5)
 glass=mat("Terminal blue glass",(.08,.20,.28),.24,.45)
 roof=mat("Terminal roof",(.66,.71,.73),.36,.15)
 dark=mat("Rubber and equipment",(.035,.043,.049),.75)
+interior_glow=mat("Terminal warm window",(.70,.48,.23),.42,0,.7)
+seam=mat("Apron joints",(.14,.16,.17),.93)
 lamp=mat("Runway lamps",(.75,.87,1),.25,0,2)
 green=mat("Threshold lamps",(.03,.65,.16),.3,0,2)
 red=mat("Runway end lamps",(.7,.04,.025),.3,0,2)
@@ -49,6 +51,11 @@ for sign in [-1,1]:
     for y in range(-21,22,3):box("Threshold light",(sign*781,y,.12),(.32,.32,.18),green if sign<0 else red)
 for x in range(-770,771,40):
     for y in [-25,25]:box("Runway edge lamp",(x,y,.12),(.32,.32,.22),lamp)
+# Thin apron joints and rubber touchdown traces, above pavement.
+for x in range(-460,150,24):box("Apron slab joint",(x,142,.014),(.085,88,.018),seam)
+for y in [105,129,153,177]:box("Apron transverse joint",(-160,y,.014),(625,.075,.018),seam)
+for x in [-570,570]:
+    for y in [-3.2,3.2]:box("Subtle tire trace",(x,y,.009),(73,.75,.012),seam)
 # Terminal facade and modular concourse. Airport is fictional, no copied layout.
 box("Concourse main mass",(-160,181,7),(280,30,14),glass,.45)
 box("Concourse roof",(-160,181,14.7),(286,34,1.4),roof,.65)
@@ -57,6 +64,7 @@ for x in range(-292,-19,12):
     box("Facade mullion",(x,165.85,7),(.42,.52,12),steel)
     box("Facade horizontal frame",(x,165.65,8.2),(11.5,.28,.24),steel)
     for z in [3.5,10.7]:box("Window spandrel",(x,165.57,z),(11.5,.18,.52),roof)
+    if (x//12)%3!=0:box("Concourse lit panel",(x+3.0,165.50,6.4),(3.8,.12,1.5),interior_glow)
 for x in [-270,-220,-170,-120,-70]:
     box("Gate corridor",(x,150,6),(8,30,4.2),glass,.3)
     box("Gate corridor roof",(x,150,8.4),(9,31,.65),roof,.15)
@@ -74,6 +82,9 @@ cylinder("Control tower shaft",(70,135,12),3.3,24,concrete,20)
 cylinder("Control tower observation",(70,135,25),6,4.5,glass,12)
 cylinder("Control tower roof",(70,135,27.6),6.7,.9,roof,12)
 cylinder("Tower aerial",(70,135,30),.12,4,steel)
+for x in [-270,-120,0,130]:
+    cylinder("Apron floodlight mast",(x,158,8),.20,16,steel)
+    box("Apron floodlight bar",(x,158,16),(2.4,.65,.35),lamp,.05)
 # Small service equipment with readable scale.
 for x in [-250,-150,-50]:
     box("Service vehicle",(x,117,1),(5,2.1,1.9),roof,.2)

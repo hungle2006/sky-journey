@@ -69,11 +69,18 @@ def fabric_texture(m):
     N=256;u,v=np.meshgrid(np.arange(N)/N,np.arange(N)/N)
     weave=.025*np.sin(2*np.pi*u*64)*np.cos(2*np.pi*v*64)+.012*np.sin(2*np.pi*v*32)
     rgba=np.ones((N,N,4),np.float32)
-    rgba[:,:,:3]=np.clip(np.array([.18,.29,.39])[None,None,:]+weave[:,:,None],0,1)
+    rgba[:,:,:3]=np.clip(np.array([.12,.21,.28])[None,None,:]+weave[:,:,None]*1.55,0,1)
     im=bpy.data.images.new("Original woven textile",width=N,height=N,alpha=True)
     im.colorspace_settings.name="sRGB";im.pixels.foreach_set(rgba.ravel());im.pack()
     n=m.node_tree.nodes.new("ShaderNodeTexImage");n.image=im
     m.node_tree.links.new(n.outputs["Color"],m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
+def carpet_texture(m):
+    N=256;u,v=np.meshgrid(np.arange(N)/N,np.arange(N)/N)
+    rng=np.random.default_rng(45)
+    fleck=.012*rng.random((N,N))+.009*np.sin(u*2*np.pi*48)*np.sin(v*2*np.pi*48)
+    rgba=np.ones((N,N,4),np.float32);rgba[:,:,:3]=np.clip(np.array([.11,.14,.17])[None,None,:]+fleck[:,:,None],0,1)
+    im=bpy.data.images.new("Original carpet weave",width=N,height=N,alpha=True);im.colorspace_settings.name="sRGB";im.pixels.foreach_set(rgba.ravel());im.pack()
+    tex=m.node_tree.nodes.new("ShaderNodeTexImage");tex.image=im;m.node_tree.links.new(tex.outputs["Color"],m.node_tree.nodes.get("Principled BSDF").inputs["Base Color"])
 def aim(o,t):o.rotation_euler=(Vector(t)-o.location).to_track_quat("-Z","Y").to_euler()
 def light(name,loc,target,power,size,color):
     bpy.ops.object.light_add(type="AREA",location=loc);o=bpy.context.object;o.name=name;aim(o,target);o.data.energy=power;o.data.size=size;o.data.color=color
@@ -87,13 +94,13 @@ def reset():
     return s
 def palette():
     return {k:material(k,*v) for k,v in {
-        "Porcelain sidewall":((.78,.79,.75),0,.36),
+        "Porcelain sidewall":((.64,.66,.65),0,.55),
         "Navy woven upholstery":((.035,.075,.12),0,.8),
-        "Warm ivory headrest":((.59,.53,.42),0,.77),
+        "Warm ivory headrest":((.44,.47,.45),0,.84),
         "Slate carpet":((.075,.095,.12),0,.92),
         "Satin aluminum":((.38,.42,.46),.65,.28),
         "Dark console":((.027,.045,.065),.15,.52),
-        "LED warm":((1,.81,.55),0,.35,3),
+        "LED warm":((1,.86,.72),0,.45,1.1),
         "Display cyan":((.06,.68,.92),0,.32,2.5),
         "Display amber":((1,.54,.10),0,.4,1.6),
         "Display blue":((.025,.19,.42),0,.5,.7),
@@ -111,6 +118,8 @@ def seat(x,y,p,cockpit=False):
     cushion("Sculpted seat cushion",(x,y,.57),(.62,width,.19),cloth,.55)
     cushion("Curved seat back",(x-.31,y,1.00),(.19,width,.84),cloth,.58,-.10)
     cushion("Headrest",(x-.35,y,1.39),(.20,width*.88,.27),p["Warm ivory headrest"],.63,-.10)
+    cushion("Lumbar contour",(x-.208,y,.91),(.085,width*.79,.30),cloth,.58,-.10)
+    rail("Headrest seam",[(x-.25,y-width*.33,1.40),(x-.24,y,1.43),(x-.25,y+width*.33,1.40)],dark,.004)
     for sy in [-1,1]:
         box("Armrest",(x+.015,y+sy*(width/2+.025),.82),(.48,.065,.07),dark,.022)
         rail("Upholstery piping",[(x-.365,y+sy*(width*.45),.69),(x-.40,y+sy*(width*.47),1.03),(x-.44,y+sy*(width*.43),1.29)],p["Warm ivory headrest"],.004)
@@ -135,7 +144,7 @@ def export_scene(s,name,loc,target,lens):
     s.render.filepath=str(OUT/(name+".png"))
     bpy.ops.wm.save_as_mainfile(filepath=str(OUT/(name+".blend")),compress=False);bpy.ops.render.render(write_still=True)
     return {"objects":sum(o.type=="MESH" for o in s.objects),"resolution":[s.render.resolution_x,s.render.resolution_y]}
-s=reset();p=palette();fabric_texture(p["Navy woven upholstery"]);ivory=p["Porcelain sidewall"];carpet=p["Slate carpet"];led=p["LED warm"]
+s=reset();p=palette();fabric_texture(p["Navy woven upholstery"]);ivory=p["Porcelain sidewall"];carpet=p["Slate carpet"];led=p["LED warm"];carpet_texture(carpet)
 box("Cabin floor",(0,0,-.08),(15,4.15,.16),carpet)
 box("Forward bulkhead",(7.4,0,1.25),(.18,3.5,2.5),ivory)
 # Continuous curved shell with genuine openings; longitudinal ceiling panel.
@@ -158,7 +167,7 @@ for side in [-1,1]:
         x=-5.1+i*1.50
         for yy in [.69,1.22,1.75]:seat(x,side*yy,p)
         light("Window daylight",(x,side*2.65,1.62),(x,0,.9),75,1.1,(.66,.80,1))
-for x in [-4,0,4]:light("Cabin ceiling softbox",(x,0,2.39),(x,0,.5),170,2,(1,.87,.68))
+for x in [-4,0,4]:light("Cabin ceiling softbox",(x,0,2.39),(x,0,.5),105,2,(1,.89,.76))
 cabin=export_scene(s,"cabin",(-6.9,0,1.75),(5.5,0,1.42),22)
 # Additional actual window-seat render at the eye position used by web.
 cam=s.camera;cam.location=(-3.05,1.66,1.34);aim(cam,(-3.0,3.6,1.20));cam.data.lens=28;s.render.filepath=str(OUT/"cabin-window.png");bpy.ops.render.render(write_still=True)
@@ -169,11 +178,12 @@ for side in [-1,1]:
     box("Upper sidewall",(0,side*1.80,2.18),(5.8,.16,.50),ivory)
     seat(-.8,side*.82,p,True)
     box("Side console",(.40,side*1.40,.82),(2.30,.42,.36),dark,.08)
-    box("Front windshield outer post",(2.67,side*1.69,1.72),(.14,.14,1.38),ivory,.045)
+    rail("Raked windshield outer post",[(2.82,side*1.65,1.43),(2.57,side*1.59,1.89),(2.24,side*1.48,2.37)],ivory,.075)
+    rail("Side window frame",[(2.82,side*1.65,1.43),(.72,side*1.78,1.43),(.35,side*1.78,2.08),(2.24,side*1.48,2.37)],ivory,.055)
 box("Main instrument housing",(1.75,0,.90),(.80,3.45,.83),dark,.14)
 box("Glare shield",(1.30,0,1.34),(.78,3.52,.13),dark,.055)
-box("Center windshield frame",(2.72,0,1.87),(.13,.09,1.04),ivory,.025)
-box("Windshield header",(2.66,0,2.37),(.18,3.42,.13),ivory,.03)
+rail("Raked center windshield frame",[(2.72,0,1.43),(2.49,0,1.91),(2.24,0,2.37)],ivory,.055)
+rail("Windshield header",[(2.24,-1.48,2.37),(2.24,0,2.37),(2.24,1.48,2.37)],ivory,.065)
 box("Windshield sill",(2.66,0,1.43),(.18,3.42,.12),ivory,.03)
 def screen(i,y):
     box("Screen bezel",(1.31,y,.96),(.12,.67,.55),p["Satin aluminum"],.035)
@@ -205,6 +215,14 @@ def screen(i,y):
     ob.data.materials[0]=m
 for idx,y in enumerate([-1.27,-.49,.49,1.27]):screen(idx,y)
 box("Center pedestal",(.15,0,.72),(1.60,.48,.55),dark,.08)
+for side in [-1,1]:
+    y=side*.82
+    rail("Yoke column",[(.64,y,.32),(.65,y,.88),(.49,y,1.08)],dark,.045)
+    rail("Sculpted yoke",[(.49,y-.24,1.20),(.49,y-.22,1.02),(.49,y, .96),(.49,y+.22,1.02),(.49,y+.24,1.20)],dark,.045)
+    box("Yoke hub",(.47,y,1.04),(.12,.18,.15),p["Satin aluminum"],.025)
+    for dy in [-.09,.09]:box("Yoke switch",(.43,y+dy,1.08),(.035,.045,.04),amber,.008)
+    for dy in [-.16,0,.16]:box("Autopilot selector", (1.08,y+dy,1.29),(.12,.09,.08),p["Satin aluminum"],.015)
+    for dx in [-.25,.05,.35]:box("Pedal",(.90+dx,y,.20),(.14,.18,.09),dark,.02)
 for y in [-.11,.11]:
     box("Throttle lever",(.35,y,1.09),(.10,.08,.27),p["Satin aluminum"],.018)
     box("Throttle grip",(.35,y,1.24),(.19,.13,.08),dark,.025)

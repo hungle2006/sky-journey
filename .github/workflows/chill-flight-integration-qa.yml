@@ -22,7 +22,7 @@ jobs:
           const {chromium}=require('playwright');
           const fs=require('node:fs');
           const assert=require('node:assert/strict');
-          const base='https://0b6ac4a5.chillstudy.pages.dev';
+          const base='https://2ccf5e4f.chillstudy.pages.dev';
           const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
           const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
           (async()=>{
@@ -39,6 +39,7 @@ jobs:
           await p.goto(base+'/sky-journey/',{waitUntil:'domcontentloaded',timeout:30000});
           await p.locator('#skyOpenStudy').waitFor({state:'visible',timeout:30000});
           mark('Direct route and Chill Flight form visible');
+          mark('Form labels have light readable text',await p.locator('.sky-form label').first().evaluate(el=>getComputedStyle(el).color==='rgb(238, 242, 241)'));
           await p.screenshot({path:'qa-output/01-selection-desktop.png'});
           const model=await p.evaluate(()=>{const m=ChillSkyStudyModel,c={from:'DAD',to:'NRT',minutes:25,view:'window',period:'day',weather:'cloudy'};return [m.validConfig(c),!m.validConfig({...c,to:'DAD'}),!m.validConfig({...c,minutes:181}),m.progress({durationSeconds:1500,seconds:750})===.5,m.progress({durationSeconds:1500,seconds:-1})===1,m.classify({free:true,running:true,seconds:20})==='blocked',m.classify({free:false,running:true,mode:'short'})==='blocked',m.classify({free:false,running:true,mode:'focus'})==='existing',m.classify({free:false,running:false,phase:'idle',mode:'focus'})==='new']});
           mark('Nine model assertions',model.every(Boolean));
@@ -48,6 +49,7 @@ jobs:
           const frame=p.frameLocator('#skyFrame iframe');
           await frame.locator('body[data-rendered-view="window"]').waitFor({timeout:30000});
           mark('Embedded 3D window rendered');
+          mark('Desktop game frame fits viewport',await p.locator('#skyFrame').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+2));
           await p.screenshot({path:'qa-output/02-window-ready.png'});
           const initial=await p.evaluate(()=>JSON.parse(localStorage.getItem('chill-study-v02')||'{}').history?.length||0);
           await p.locator('#skyStudyStart').click();
@@ -71,6 +73,7 @@ jobs:
           await p.setViewportSize({width:390,height:844});
           await p.screenshot({path:'qa-output/04-selection-mobile.png',fullPage:true});
           mark('No horizontal overflow on mobile form',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+          mark('Mobile nav compact label visible',await p.locator('.sky-nav-short').isVisible());
           mark('No uncaught browser exceptions',report.errors.length===0);
           }catch(e){report.exception=String(e);console.error(e);process.exitCode=1}
           finally{fs.writeFileSync('qa-output/report.json',JSON.stringify(report,null,2));await b.close()}
@@ -81,6 +84,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: chill-flight-643rc3-qa
+          name: chill-flight-643rc4-qa
           path: qa-output/
           retention-days: 7

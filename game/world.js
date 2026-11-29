@@ -42,7 +42,7 @@ function landscape(code){
   const y=terrainHeight(x,z,profile.kind);dummy.position.set(x,y+h*.18,z);dummy.scale.set(h*.4,h*.36,h*.4);dummy.updateMatrix();trunks.setMatrixAt(k,dummy.matrix);
   dummy.position.set(x,y+h*.69,z);dummy.scale.set(h*.32,h*.43,h*.32);dummy.updateMatrix();trees.setMatrixAt(k,dummy.matrix);trees.setColorAt(k,new THREE.Color().setRGB(.7+rng()*.3,.8+rng()*.2,.7+rng()*.3));
  }
- group.add(buildings,roofs,trunks,trees);return group;
+ group.add(buildings,roofs,trunks,trees);group.userData.detail=[buildings,roofs,trunks,trees];return group;
 }
 export function createWorld(scene){
  const root=new THREE.Group(),airportRoot=new THREE.Group(),scenery=new THREE.Group();root.add(scenery,airportRoot);scene.add(root);
@@ -69,6 +69,7 @@ export function createWorld(scene){
   else{const k=1-Math.exp(-dt*6);visual.x=THREE.MathUtils.lerp(visual.x,st.x,k);visual.groundY=THREE.MathUtils.lerp(visual.groundY,st.groundY,k);visual.gear=THREE.MathUtils.lerp(visual.gear,st.gear,k)}
   root.position.set(-visual.x,visual.groundY,0);root.visible=st.groundVisible;
   airportRoot.visible=st.groundVisible&&Math.abs(visual.x)<1300;
+  if(land&&land.userData.detail){for(const m of land.userData.detail){m.userData.fullCount??=m.count;m.count=view==="aircraft"?m.userData.fullCount:Math.ceil(m.userData.fullCount*.45)}}
   gear.visible=view==="aircraft"&&visual.gear>.04;for(const pivot of gear.children){const fold=(1-visual.gear)*Math.PI*.48;pivot.rotation.x=pivot.userData.fold*fold;pivot.rotation.z=pivot.userData.fold?0:fold}gear.rotation.x=f.bank;gear.rotation.z=f.pitch;
   shadow.visible=st.groundVisible&&view==="aircraft"&&f.altitude<180;shadow.position.set(0,visual.groundY+.065,0);shadow.material.opacity=Math.max(0,1-f.altitude/180);shadow.scale.setScalar(1+Math.min(1,f.altitude/180)*.45);
   if(!f.paused&&f.active)for(const wheel of wheels)wheel.rotation.z+=dt*f.velocity*.04;

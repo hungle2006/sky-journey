@@ -87,7 +87,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
   const size=renderer.getDrawingBufferSize(new THREE.Vector2()),budget=backgroundBudget(q,size.x,size.y);
   if(skyRT.width!==budget.width||skyRT.height!==budget.height){skyRT.setSize(budget.width,budget.height);backgroundDirty=true}
   elapsed+=dt;const moved=camera.position.distanceToSquared(oldPosition)>.006||1-Math.abs(camera.quaternion.dot(oldRotation))>.00002||camera.fov!==oldFov||camera.aspect!==oldAspect;
-  if(backgroundDirty||moved||elapsed>=budget.interval){
+  if(backgroundDirty||moved||elapsed>=Math.max(budget.interval,view==="aircraft"?.12:.25)){
    const before=renderer.getRenderTarget();renderer.setRenderTarget(skyRT);renderer.render(skyScene,camera);renderer.setRenderTarget(before);
    // The main scene samples a small precomposed linear background. Its own geometry remains full resolution.
    scene.background=skyRT.texture;oldPosition.copy(camera.position);oldRotation.copy(camera.quaternion);oldFov=camera.fov;oldAspect=camera.aspect;elapsed=0;backgroundDirty=false;

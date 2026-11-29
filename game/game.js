@@ -9,7 +9,11 @@ const $=id=>document.getElementById(id);
 for(const [code,city,country] of ports)for(const id of ["origin","destination"]){const o=document.createElement("option");o.value=code;o.textContent=code+" · "+city+" / "+country;$(id).append(o)}
 $("destination").value="NRT";
 $("panelToggle").onclick=()=>{const open=document.body.classList.toggle("panel-open");$("panelToggle").setAttribute("aria-expanded",String(open));$("panelToggle").textContent=open?"Thu gọn điều khiển":"Mở điều khiển"};
-let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});}catch(e){$("status").textContent="Thiết bị không hỗ trợ WebGL 2";throw e}
+// Use a single real WebGL context; software drivers use a lower-cost framebuffer.
+const qa=new URLSearchParams(location.search).has("qa");
+const canvas=document.createElement("canvas");
+let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:!qa&&!matchMedia("(max-width:800px)").matches,powerPreference:"high-performance"});}catch(e){$("status").textContent="Thiết bị không hỗ trợ WebGL 2";throw e}
+const gl=renderer.getContext(),debug=gl.getExtension("WEBGL_debug_renderer_info");const adapter=debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):"";const software=/swiftshader|llvmpipe|software/i.test(adapter);document.body.dataset.adapter=software?"software":"hardware-or-unknown";
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;$("viewport").append(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bbddd);
 const hemi=new THREE.HemisphereLight(0xe4f3ff,0x647184,.9);scene.add(hemi);
@@ -41,19 +45,29 @@ function updateHUD(){
  $("position").textContent=f.position.lat.toFixed(2)+"°, "+f.position.lon.toFixed(2)+"°";
  $("stamps").textContent=stamps.length+" / 6";document.body.dataset.phase=f.phase;
 }
-function optimizeCabin(model){
+function windowSection(model){
+ // Clone just the visible seat neighborhood before batching the full cabin.
+ // Keep long shell/floor/ceiling surfaces intersecting this volume.
+ model.updateMatrixWorld(true);const section=new THREE.Group(),bounds=new THREE.Box3(),inv=model.matrixWorld.clone().invert();let all=0,kept=0;
+ model.traverse(o=>{if(!o.isMesh)return;all++;bounds.setFromObject(o);
+ if(bounds.max.x<-5.3||bounds.min.x>-.8||bounds.min.z>-.35)return;
+ const mesh=new THREE.Mesh(o.geometry,o.material);mesh.name=o.name;mesh.matrix.copy(inv).multiply(o.matrixWorld);mesh.matrixAutoUpdate=false;section.add(mesh);kept++;});
+ section.updateMatrixWorld(true);optimizeCabin(section,false);section.visible=false;scene.add(section);models.window=section;
+ document.body.dataset.windowSourceMeshes=String(kept);document.body.dataset.cabinSourceMeshes=String(all);
+}
+function optimizeCabin(model,report=true){
  // Bake static meshes by identical material and compatible attribute layout.
  // Preserve mixed material meshes and named interactive geometry.
  model.updateMatrixWorld(true);const groups=new Map(),rootInverse=model.matrixWorld.clone().invert();
  model.traverse(o=>{if(!o.isMesh||Array.isArray(o.material)||!o.geometry||/shade|tray latch/i.test(o.name))return;
- const attrs=Object.keys(o.geometry.attributes).sort().join(",");const key=o.material.uuid+"|"+attrs+"|"+Boolean(o.geometry.index);
+ const attrs=Object.keys(o.geometry.attributes).sort().join(",");const key=o.material.uuid+"|"+attrs+"|"+Boolean(o.geometry.index)+"|"+Math.floor(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x/3);
  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o)});
  let removed=0;
  for(const list of groups.values()){if(list.length<2)continue;const copies=list.map(o=>o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(rootInverse,o.matrixWorld)));
  const merged=mergeGeometries(copies,false);copies.forEach(x=>x.dispose());if(!merged)continue;
  const m=new THREE.Mesh(merged,list[0].material);m.name="Batched cabin surfaces";model.add(m);
  for(const o of list){o.removeFromParent();removed++}}
- document.body.dataset.cabinBatched=String(removed);return model;
+ if(report)document.body.dataset.cabinBatched=String(removed);return model;
 }
 function prepareAircraft(model){
  model.updateMatrixWorld(true);const blades=[[],[]];
@@ -67,16 +81,16 @@ async function loadModel(name){
  if(models[name])return models[name];if(pending[name])return pending[name];
  pending[name]=loader.loadAsync("./assets/"+name+".glb").then(result=>{const m=result.scene;m.visible=false;scene.add(m);models[name]=m;
  if(name==="aircraft")prepareAircraft(m);
- if(name==="cabin")optimizeCabin(m);
+ if(name==="cabin"){windowSection(m);optimizeCabin(m)}
  if(name==="cockpit"){instruments=installInstruments(m);document.body.dataset.instruments=String(instruments.count)}
  return m;}).catch(e=>{delete pending[name];throw e});return pending[name];
 }
 async function show(v){
- const token=++viewToken,name=v==="window"?"cabin":v;document.body.dataset.viewLoading=v;
+ const token=++viewToken,name=v;document.body.dataset.viewLoading=v;
  $("status").textContent="Đang tải góc nhìn…";
- try{await loadModel(name);if(token!==viewToken)return;view=v;lookYaw=lookPitch=0;
+ try{await loadModel(name==="window"?"cabin":name);if(token!==viewToken)return;view=v;lookYaw=lookPitch=0;
  for(const [n,m] of Object.entries(models))m.visible=n===name;wingView.visible=v==="window";interiorLight.visible=v!=="aircraft";atmosphere.setView(v);
- document.body.dataset.view=v;document.body.dataset.viewLoading="";$("status").textContent="3D sẵn sàng";
+ document.body.dataset.view=v;document.body.dataset.renderedView="";document.body.dataset.viewLoading="";$("status").textContent="3D sẵn sàng";
  document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("selected",b.dataset.view===v);b.setAttribute("aria-pressed",String(b.dataset.view===v))});
  $("cameraLabel").textContent={aircraft:"EXTERIOR / 3D REALTIME",cabin:"CABIN / 3D REALTIME",window:"WINDOW SEAT / 3D REALTIME",cockpit:"COCKPIT / 3D REALTIME"}[v];
  }catch(e){if(token===viewToken){$("status").textContent="Không tải được cảnh · chọn lại để thử";document.body.dataset.viewLoading="";}console.warn(e)}
@@ -98,16 +112,21 @@ el.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-dra
 el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>drag=null;
 el.addEventListener("wheel",e=>{if(view==="aircraft"){dist=clamp(dist+e.deltaY*.04,40,100);e.preventDefault()}},{passive:false});
 new ResizeObserver(()=>{const box=$("viewport");camera.aspect=box.clientWidth/Math.max(1,box.clientHeight);camera.updateProjectionMatrix();renderer.setSize(box.clientWidth,box.clientHeight,false)}).observe($("viewport"));
-route();updateHUD();$("quality").value=small.matches?".75":"1";$("quality").onchange();
+route();updateHUD();$("quality").value=small.matches||software?".75":"1";$("quality").onchange();
 try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.assetsReady="true"}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
 let last=performance.now();let perfClock=0,perfFrames=0,slowWindows=0;
+let capture=false,frameId=0,fence=null;
+// Diagnostic captures preserve the last real frame and drain outstanding GPU work.
+// Only enabled on an explicit QA URL; not used for regular user sessions.
+if(qa)window.skyCapture={freeze(){capture=true;cancelAnimationFrame(frameId);gl.finish();if(fence){gl.deleteSync(fence);fence=null}return {...document.body.dataset}},resume(){if(!capture)return;capture=false;last=performance.now();frameId=requestAnimationFrame(frame)}};
+
 const target=new THREE.Vector3(),direction=new THREE.Vector3();
-function frame(now){requestAnimationFrame(frame);const realDt=Math.max(0,(now-last)/1000);const dt=Math.min(.1,realDt);last=now;
+function frame(now){if(capture)return;frameId=requestAnimationFrame(frame);if(fence){const wait=gl.clientWaitSync(fence,0,0);if(wait===gl.TIMEOUT_EXPIRED)return;gl.deleteSync(fence);fence=null}const realDt=Math.max(0,(now-last)/1000);const dt=Math.min(.1,realDt);last=now;
  const f=flight;
  if(f.active&&!f.paused){
   const factor=Number($("rate").value),wasActive=f.active;
   const controls={throttle:Number(keys.has("KeyW"))-Number(keys.has("KeyS")),pitch:Number(keys.has("ArrowUp"))-Number(keys.has("ArrowDown")),bank:Number(keys.has("ArrowLeft"))-Number(keys.has("ArrowRight"))};
-  advance(f,dt*120*factor,controls);simTime+=dt;
+  advance(f,Math.min(.5,realDt)*120*factor,controls);simTime+=dt;
   if(wasActive&&!f.active&&f.phase==="arrival"){const code=f.route.to;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;updateHUD()}
  }
  const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
@@ -120,6 +139,6 @@ function frame(now){requestAnimationFrame(frame);const realDt=Math.max(0,(now-la
  if(view!=="aircraft"){direction.copy(target).sub(camera.position).normalize();direction.applyAxisAngle(new THREE.Vector3(0,1,0),lookYaw);direction.y+=lookPitch;target.copy(camera.position).add(direction)}
  camera.lookAt(target);
  if(instruments&&view==="cockpit"){instruments.update(dt,f);document.body.dataset.instrumentSpeed=String(Math.round(f.velocity/1.852));}
- camera.updateProjectionMatrix();camera.updateMatrixWorld();atmosphere.renderBackground(camera,dt);renderer.render(scene,camera);if(document.body.dataset.assetsReady==="true")document.body.dataset.ready="true";document.body.dataset.drawCalls=String(renderer.info.render.calls);document.body.dataset.triangles=String(renderer.info.render.triangles);perfClock+=realDt;perfFrames++;if(perfClock>=1){const fps=Math.round(perfFrames/perfClock);document.body.dataset.fps=String(fps);$("perf").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls";if($("adaptive").checked&&document.visibilityState==="visible"){slowWindows=fps<23?slowWindows+1:0;if(slowWindows>=3&&Number($("quality").value)>.75){$("quality").value=Number($("quality").value)>1?"1":".75";$("quality").onchange();slowWindows=0;document.body.dataset.adaptiveReduced="true"}}perfClock=0;perfFrames=0;}
+ camera.updateProjectionMatrix();camera.updateMatrixWorld();atmosphere.renderBackground(camera,dt);renderer.render(scene,camera);if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}document.body.dataset.renderedView=view;document.body.dataset.frame=String((Number(document.body.dataset.frame)||0)+1);if(document.body.dataset.assetsReady==="true")document.body.dataset.ready="true";document.body.dataset.drawCalls=String(renderer.info.render.calls);document.body.dataset.triangles=String(renderer.info.render.triangles);perfClock+=realDt;perfFrames++;if(perfClock>=1){const fps=Math.round(perfFrames/perfClock);document.body.dataset.fps=String(fps);$("perf").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls";if($("adaptive").checked&&document.visibilityState==="visible"){slowWindows=fps<23?slowWindows+1:0;if(slowWindows>=3&&Number($("quality").value)>.75){$("quality").value=Number($("quality").value)>1?"1":".75";$("quality").onchange();slowWindows=0;document.body.dataset.adaptiveReduced="true"}}perfClock=0;perfFrames=0;}
 }
-requestAnimationFrame(frame);
+frameId=requestAnimationFrame(frame);

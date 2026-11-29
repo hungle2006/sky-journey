@@ -1,0 +1,72 @@
+name: WebGL quick regression / verified Blender assets
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'game/**'
+      - 'tests/web-smoke.cjs'
+      - '.github/workflows/web-regression.yml'
+  workflow_dispatch:
+    inputs:
+      source_run:
+        description: Blender workflow run with validated GLBs (artifact retained)
+        default: '46259854942'
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Verify source assets match current Blender scripts
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ inputs.source_run || '46259854942' }}
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .head_sha)
+          git diff --exit-code "$sha" HEAD -- blender/ tests/validate.py tests/studio.py
+          name=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" --jq '.artifacts[] | select(.expired==false and (.name=="sky-journey-assets" or .name=="sky-journey-diagnostics")) | .name' | head -n1)
+          test -n "$name"
+          echo "ASSET_ARTIFACT=$name" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v4
+        with:
+          name: ${{ env.ASSET_ARTIFACT }}
+          run-id: ${{ inputs.source_run || '46259854942' }}
+          github-token: ${{ github.token }}
+          path: output
+      - name: Verify Blender outputs and run current web code
+        run: |
+          set -euo pipefail
+          (cd output && sha256sum -c SHA256SUMS)
+          python3 tests/validate.py
+          python3 tests/studio.py
+          node tests/flight.test.mjs
+          node tests/world.test.mjs
+          node tests/all-routes.test.mjs
+          node tests/cloud-atlas.test.mjs
+          rm -f output/web-*.png output/web-perf.json
+          cp game/*.js game/*.mjs game/index.html game/style.css output/site/
+          mkdir -p output/site/assets
+          cp output/{aircraft,cabin,cockpit,airport}.glb output/site/assets/
+          export SKY_WEB_DEPS="$RUNNER_TEMP/sky-web"
+          npm install --prefix "$SKY_WEB_DEPS" --no-save --ignore-scripts three@0.180.0 playwright@1.56.1
+          mkdir -p output/site/vendor/three
+          cp -r "$SKY_WEB_DEPS/node_modules/three/build" "$SKY_WEB_DEPS/node_modules/three/examples" output/site/vendor/three/
+          cp "$SKY_WEB_DEPS/node_modules/three/LICENSE" output/site/vendor/three/
+          "$SKY_WEB_DEPS/node_modules/.bin/playwright" install chromium --with-deps
+          node tests/web-smoke.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: sky-web-regression
+          path: |
+            output/web-*.png
+            output/web-perf.json
+          if-no-files-found: warn
+          retention-days: 7

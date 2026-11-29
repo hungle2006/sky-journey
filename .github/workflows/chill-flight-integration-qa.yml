@@ -1,4 +1,4 @@
-name: Chill Flight integration QA (production smoke)
+name: Sky launcher preview QA
 on:
   push:
     branches: ['qa/chill-flight-643rc3']
@@ -22,7 +22,7 @@ jobs:
           const {chromium}=require('playwright');
           const fs=require('node:fs');
           const assert=require('node:assert/strict');
-          const base='https://chillstudy.pages.dev';
+          const base='https://01a98707.chillstudy.pages.dev';
           const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
           const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
           (async()=>{
@@ -35,19 +35,26 @@ jobs:
           p.on('response',r=>{if(r.status()>=400)report.failures.push({status:r.status(),url:r.url()})});
           await p.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await p.waitForFunction(()=>!!window.ChillStudySession,{timeout:30000});
           mark('Main timer initialized');
-          const health=await (await p.request.get(base+'/api/health')).json(),auth=await (await p.request.get(base+'/api/auth/status')).json();
-          mark('Production RC7 with D1 and R2 connected',health.version==='6.4.3-rc.7'&&health.database==='connected'&&health.media==='connected');
-          mark('Production Google OAuth configured',auth.configured===true);
+          const health=await (await p.request.get(base+'/api/health')).json();mark('Preview 6.4.4 RC1',health.version==='6.4.4-rc.1');
 
           mark('No game requests from home',report.requests.length===0);
           await p.goto(base+'/sky-journey/',{waitUntil:'domcontentloaded',timeout:30000});
           await p.locator('#skyOpenStudy').waitFor({state:'visible',timeout:30000});
           mark('Direct route and Chill Flight form visible');
-          mark('Form labels have light readable text',await p.locator('.sky-form label').first().evaluate(el=>getComputedStyle(el).color==='rgb(238, 242, 241)'));
+          mark('Launcher settings initially collapsed',await p.locator('#skySettings').evaluate(el=>!el.open));
+          mark('One primary Start visible',await p.locator('.sky-start:visible').count()===1);
+          const cover=await p.request.get(base+'/sky-journey/cover.png');mark('Actual game cover loads',cover.ok()&&cover.headers()['content-type'].includes('image/png'));
+          await p.locator('#skyChooseSimulator').click();mark('Simulator Start selected',await p.locator('#skyOpen').isVisible()&&!(await p.locator('#skySettings').isVisible()));
+          await p.locator('#skyChooseStudy').click();mark('Chill Flight Start restored',await p.locator('#skyOpenStudy').isVisible());
+          mark('No 3D loaded before Start',report.requests.length===0);
           await p.screenshot({path:'qa-output/01-selection-desktop.png'});
           const model=await p.evaluate(()=>{const m=ChillSkyStudyModel,c={from:'DAD',to:'NRT',minutes:25,view:'window',period:'day',weather:'cloudy'};return [m.validConfig(c),!m.validConfig({...c,to:'DAD'}),!m.validConfig({...c,minutes:181}),m.progress({durationSeconds:1500,seconds:750})===.5,m.progress({durationSeconds:1500,seconds:-1})===1,m.classify({free:true,running:true,seconds:20})==='blocked',m.classify({free:false,running:true,mode:'short'})==='blocked',m.classify({free:false,running:true,mode:'focus'})==='existing',m.classify({free:false,running:false,phase:'idle',mode:'focus'})==='new']});
           mark('Nine model assertions',model.every(Boolean));
+          await p.locator('#skySettings summary').click();
           await p.locator('#skyMinutes').fill('1');
+          mark('Duration summary updates',await p.locator('#skyLaunchMeta').textContent().then(x=>x.startsWith('1 phút')));
+          await p.screenshot({path:'qa-output/01b-settings.png'});
+          await p.locator('#skySettings summary').click();
           await p.locator('#skyOpenStudy').click();
           await p.waitForFunction(()=>document.querySelector('#skyStudyStart')&&!document.querySelector('#skyStudyStart').disabled,{timeout:90000});
           const frame=p.frameLocator('#skyFrame iframe');
@@ -151,6 +158,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: production-643rc7-qa
+          name: sky-launch-644rc1-qa
           path: qa-output/
           retention-days: 7

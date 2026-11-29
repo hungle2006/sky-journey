@@ -44,7 +44,7 @@ def tube_x(name,x0,x1,profile,m):
     return mesh_obj(name,vs,fs,m)
 def cabin_y(z):
     return 2.04*math.sqrt(max(.12,1-((z-1.15)/1.76)**2))
-def window_section(x,side,wall,rim):
+def window_section(x,side,wall,rim,gasket):
     # Each wall tile surrounds a genuine oval aperture.
     N=64;angles=sorted(set([2*math.pi*k/N for k in range(N)]+[(math.atan2(dz,dx)%(2*math.pi)) for dx in [-.5,.5] for dz in [-.35,.35]]));N=len(angles)
     vs=[]
@@ -54,7 +54,7 @@ def window_section(x,side,wall,rim):
             if ring==0:
                 f=1/max(abs(dx)/.5,abs(dz)/.35);xx=x+dx*f;z=1.24+dz*f;offset=0
             else:
-                rx,rz,offset=[(.235,.268,0),(.202,.235,-.055),(.177,.208,-.075)][ring-1]
+                rx,rz,offset=[(.255,.289,0),(.230,.265,-.055),(.202,.234,-.082)][ring-1]
                 xx=x+rx*math.copysign(abs(dx)**.76,dx);z=1.24+rz*math.copysign(abs(dz)**.76,dz)
             vs.append((xx,side*(cabin_y(z)+offset),z))
     fs=[]
@@ -62,14 +62,15 @@ def window_section(x,side,wall,rim):
         for k in range(N):
             face=(ring*N+k,ring*N+(k+1)%N,(ring+1)*N+(k+1)%N,(ring+1)*N+k)
             fs.append(face if side>0 else face[::-1])
-    ob=mesh_obj("Curved wall with open oval window",vs,fs,wall);ob.data.materials.append(rim)
+    ob=mesh_obj("Curved wall with open oval window",vs,fs,wall);ob.data.materials.append(rim);ob.data.materials.append(gasket)
     for f in ob.data.polygons:
-        if f.index>=N:f.material_index=1
+        if f.index>=2*N:f.material_index=2
+        elif f.index>=N:f.material_index=1
 def fabric_texture(m):
     N=256;u,v=np.meshgrid(np.arange(N)/N,np.arange(N)/N)
     weave=.025*np.sin(2*np.pi*u*64)*np.cos(2*np.pi*v*64)+.012*np.sin(2*np.pi*v*32)
     rgba=np.ones((N,N,4),np.float32)
-    rgba[:,:,:3]=np.clip(np.array([.12,.21,.28])[None,None,:]+weave[:,:,None]*1.55,0,1)
+    rgba[:,:,:3]=np.clip(np.array([.23,.30,.33])[None,None,:]+weave[:,:,None]*.95,0,1)
     im=bpy.data.images.new("Original woven textile",width=N,height=N,alpha=True)
     im.colorspace_settings.name="sRGB";im.pixels.foreach_set(rgba.ravel());im.pack()
     n=m.node_tree.nodes.new("ShaderNodeTexImage");n.image=im
@@ -94,9 +95,12 @@ def reset():
     return s
 def palette():
     return {k:material(k,*v) for k,v in {
-        "Porcelain sidewall":((.64,.66,.65),0,.55),
+        "Porcelain sidewall":((.76,.73,.67),0,.72),
+        "Warm molded window trim":((.68,.65,.59),0,.57),
+        "Recessed window gasket":((.27,.29,.29),0,.83),
+        "Panel seam":((.47,.45,.42),0,.88),
         "Navy woven upholstery":((.035,.075,.12),0,.8),
-        "Warm ivory headrest":((.44,.47,.45),0,.84),
+        "Warm ivory headrest":((.64,.61,.55),0,.86),
         "Slate carpet":((.075,.095,.12),0,.92),
         "Satin aluminum":((.38,.42,.46),.65,.28),
         "Dark console":((.027,.045,.065),.15,.52),
@@ -153,8 +157,10 @@ for side in [-1,1]:
     tube_x("Curved lower sidewall",-7.5,7.5,[(side*cabin_y(z),z) for z in np.linspace(0,.89,18)],ivory)
     tube_x("Curved upper sidewall",-7.5,7.5,[(side*cabin_y(z),z) for z in np.linspace(1.59,2.57,18)],ivory)
     for n in range(15):
-        x=-7+n;window_section(x,side,ivory,p["Satin aluminum"])
-        box("Window shade handle",(x,side*(cabin_y(1.54)-.08),1.54),(.12,.035,.035),ivory,.012)
+        x=-7+n;window_section(x,side,ivory,p["Warm molded window trim"],p["Recessed window gasket"])
+        # Subtle molded panel seams, outside the open aperture.
+        rail("Sidewall vertical join",[(x+.497,side*(cabin_y(z)-.006),z) for z in np.linspace(.91,1.57,12)],p["Panel seam"],.0028)
+        box("Window shade handle",(x,side*(cabin_y(1.56)-.075),1.56),(.105,.023,.025),p["Warm molded window trim"],.007)
     for n in range(10):
         x=-6.75+n*1.5
         cushion("Contoured overhead bin",(x,side*1.40,2.26),(1.48,.89,.48),ivory,.55)
@@ -170,7 +176,7 @@ for side in [-1,1]:
 for x in [-4,0,4]:light("Cabin ceiling softbox",(x,0,2.39),(x,0,.5),105,2,(1,.89,.76))
 cabin=export_scene(s,"cabin",(-6.9,0,1.75),(5.5,0,1.42),22)
 # Additional actual window-seat render at the eye position used by web.
-cam=s.camera;cam.location=(-3.05,1.66,1.34);aim(cam,(-3.0,3.6,1.20));cam.data.lens=28;s.render.filepath=str(OUT/"cabin-window.png");bpy.ops.render.render(write_still=True)
+cam=s.camera;cam.location=(-3.02,1.60,1.28);aim(cam,(-3.0,3.6,1.18));cam.data.lens=32;s.render.filepath=str(OUT/"cabin-window.png");bpy.ops.render.render(write_still=True)
 s=reset();p=palette();fabric_texture(p["Navy woven upholstery"]);ivory=p["Porcelain sidewall"];dark=p["Dark console"];cyan=p["Display cyan"];amber=p["Display amber"]
 box("Cockpit floor",(0,0,-.06),(6.0,3.65,.12),p["Slate carpet"]);box("Cockpit ceiling",(.1,0,2.45),(5.8,3.6,.16),ivory)
 for side in [-1,1]:

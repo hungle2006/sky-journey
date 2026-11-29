@@ -49,8 +49,8 @@ atmosphere.update(dt,factor)}
 if(models.aircraft){models.aircraft.rotation.x=bank;models.aircraft.rotation.z=pitch}
 if(view==="aircraft"){camera.fov=44;camera.position.set(dist*Math.cos(elev)*Math.cos(yaw),dist*Math.sin(elev),dist*Math.cos(elev)*Math.sin(yaw));camera.lookAt(0,0,0)}
 else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);camera.lookAt(5.5,1.42,0)}
-else if(view==="window"){camera.fov=64;camera.position.set(-3.35,1.34,-1.66);camera.lookAt(-3.10,1.20,-3.6)}
+else if(view==="window"){camera.fov=64;camera.position.set(-3.05,1.34,-1.66);camera.lookAt(-3.0,1.20,-3.6)}
 else{camera.fov=68;camera.position.set(-.36,1.60,.82);camera.lookAt(2.10,1.38,.63)}
-if(instruments&&view==="cockpit")instruments.update(dt,{velocity,altitude,pitch,bank,progress,throttle});
+if(instruments&&view==="cockpit"){instruments.update(dt,{velocity,altitude,pitch,bank,progress,throttle});document.body.dataset.instrumentSpeed=String(Math.round(velocity/1.852));}
 camera.updateProjectionMatrix();renderer.render(scene,camera);document.body.dataset.drawCalls=String(renderer.info.render.calls)}
 requestAnimationFrame(frame);

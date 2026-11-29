@@ -161,7 +161,7 @@ for side in [-1,1]:
 for x in [-4,0,4]:light("Cabin ceiling softbox",(x,0,2.39),(x,0,.5),170,2,(1,.87,.68))
 cabin=export_scene(s,"cabin",(-6.9,0,1.75),(5.5,0,1.42),22)
 # Additional actual window-seat render at the eye position used by web.
-cam=s.camera;cam.location=(-3.35,1.66,1.34);aim(cam,(-3.10,3.6,1.20));cam.data.lens=28;s.render.filepath=str(OUT/"cabin-window.png");bpy.ops.render.render(write_still=True)
+cam=s.camera;cam.location=(-3.05,1.66,1.34);aim(cam,(-3.0,3.6,1.20));cam.data.lens=28;s.render.filepath=str(OUT/"cabin-window.png");bpy.ops.render.render(write_still=True)
 s=reset();p=palette();fabric_texture(p["Navy woven upholstery"]);ivory=p["Porcelain sidewall"];dark=p["Dark console"];cyan=p["Display cyan"];amber=p["Display amber"]
 box("Cockpit floor",(0,0,-.06),(6.0,3.65,.12),p["Slate carpet"]);box("Cockpit ceiling",(.1,0,2.45),(5.8,3.6,.16),ivory)
 for side in [-1,1]:

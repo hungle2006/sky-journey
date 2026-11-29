@@ -24,7 +24,7 @@ const loader=new GLTFLoader(),models={};
 const world=createWorld(scene);const audio=createFlightAudio();
 const atmosphere=createAtmosphere(renderer,scene,sun,hemi);atmosphere.initialize();
 let instruments=null;const wingView=new THREE.Group();scene.add(wingView);wingView.visible=false;
-const interiorLight=new THREE.PointLight(0xffebd5,4,18,2);interiorLight.position.set(-2,2.2,0);scene.add(interiorLight);interiorLight.visible=false;
+const interiorLight=new THREE.PointLight(0xffe6cf,2.2,18,2);interiorLight.position.set(-2,2.05,.30);scene.add(interiorLight);interiorLight.visible=false;
 let view="aircraft",yaw=.92,elev=.2,dist=61,lookYaw=0,lookPitch=0,flight=newFlight(makeRoute("DAD","NRT")),viewToken=0;
 const pending={},fans=[],surfaces=[],lamps=[];let simTime=0,uiClock=0;
 const small=matchMedia("(max-width:800px)");
@@ -116,11 +116,11 @@ async function show(v){
  try{await loadModel(name==="window"?"cabin":name);if(token!==viewToken)return;view=v;lookYaw=lookPitch=0;
  for(const [n,m] of Object.entries(models))m.visible=n===name;wingView.visible=v==="window";interiorLight.visible=v!=="aircraft";atmosphere.setView(v);
  document.body.dataset.view=v;document.body.dataset.renderedView="";document.body.dataset.viewLoading="";$("status").textContent="3D sẵn sàng";
- document.querySelectorAll("[data-view]").forEach(b=>{b.classList.toggle("selected",b.dataset.view===v);b.setAttribute("aria-pressed",String(b.dataset.view===v))});
+ document.querySelectorAll(".cameraBar button[data-view]").forEach(b=>{b.classList.toggle("selected",b.dataset.view===v);b.setAttribute("aria-pressed",String(b.dataset.view===v))});
  $("cameraLabel").textContent={aircraft:"EXTERIOR / 3D REALTIME",cabin:"CABIN / 3D REALTIME",window:"WINDOW SEAT / 3D REALTIME",cockpit:"COCKPIT / 3D REALTIME"}[v];
  }catch(e){if(token===viewToken){$("status").textContent="Không tải được cảnh · chọn lại để thử";document.body.dataset.viewLoading="";}console.warn(e)}
 }
-for(const b of document.querySelectorAll("[data-view]"))b.addEventListener("click",()=>show(b.dataset.view));
+for(const b of document.querySelectorAll(".cameraBar button[data-view]"))b.addEventListener("click",()=>show(b.dataset.view));
 for(const id of ["origin","destination"])$(id).addEventListener("change",route);
 $("start").onclick=()=>{if(flight.active||!route())return;startFlight(flight);$("pause").textContent="Tạm dừng";$("origin").disabled=$("destination").disabled=true;$("start").disabled=true;$("cancelFlight").disabled=false;if(small.matches&&document.body.classList.contains("panel-open"))$("panelToggle").click();updateHUD()};
 $("auto").onclick=()=>{flight.auto=!flight.auto;$("auto").textContent="Tự động: "+(flight.auto?"Bật":"Tắt")};
@@ -158,7 +158,7 @@ function frame(now){if(capture)return;frameId=requestAnimationFrame(frame);if(fe
  audio.update(f,view);const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
  if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):($("period").value==="night"?2.3:.55);models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
- if(view==="aircraft"){camera.fov=44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,0,0)}
+ if(view==="aircraft"){camera.fov=f.phase==="cruise"?39:44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,f.phase==="cruise"?1.8:0,0)}
  else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);target.set(5.5,1.42,0)}
  else if(view==="window"){camera.fov=67;camera.position.set(-3.10,1.37,-1.26);target.set(-3.0,1.16,-3.6)}
  else{camera.fov=68;camera.position.set(-.48,1.60,.82);target.set(2.10,.98,.63)}

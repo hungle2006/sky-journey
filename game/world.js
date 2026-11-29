@@ -9,7 +9,7 @@ function batch(root){
 function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
 function surfaceTexture(){
  const canvas=document.createElement("canvas");canvas.width=canvas.height=128;const ctx=canvas.getContext("2d"),im=ctx.createImageData(128,128),rng=random(710);
- for(let n=0;n<128*128;n++){const v=Math.round(196+rng()*49);im.data.set([v,v,Math.max(0,v-8),255],n*4)}ctx.putImageData(im,0,0);const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(180,180);t.anisotropy=2;return t;
+ for(let n=0;n<128*128;n++){const x=n%128,y=Math.floor(n/128);const v=Math.round(173+30*(.5+.5*Math.sin(x*.23+Math.sin(y*.15)*1.7)*Math.sin(y*.26))+rng()*29);im.data.set([v,v,Math.max(0,v-8),255],n*4)}ctx.putImageData(im,0,0);const t=new THREE.CanvasTexture(canvas);t.colorSpace=THREE.SRGBColorSpace;t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(180,180);t.anisotropy=2;return t;
 }
 function landscape(code){
  const profile=profiles[code]||profiles.DAD,rng=random([...code].reduce((s,c)=>s+c.charCodeAt(0),19)),group=new THREE.Group();
@@ -21,7 +21,7 @@ function landscape(code){
   const c=coast?water.clone().lerp(new THREE.Color(.12,.38,.46),.25+.22*Math.sin(x*.009+z*.005)):base.clone().lerp(hill,Math.min(1,height/110));
   const shore=780+170*Math.sin(x*.003);if(profile.water&&!coast&&shore-z<55)c.lerp(sand,.70*(1-(shore-z)/55));
   if(!coast&&profile.kind==="alpine"&&height>155)c.lerp(new THREE.Color(.44,.45,.43),Math.min(.65,(height-155)/135));
-  if(!coast){const broad=.92+.08*Math.sin(x*.014+Math.cos(z*.009)*2)*Math.cos(z*.011);const variation=broad*(.95+.08*rng());c.multiplyScalar(variation);if(profile.kind==="fields"&&Math.abs(z)>260)c.lerp(sand,Math.abs(Math.sin(x*.024)*Math.sin(z*.021))*.24)}
+  if(!coast){const broad=.87+.13*Math.sin(x*.014+Math.cos(z*.009)*2)*Math.cos(z*.011);const variation=broad*(.94+.08*rng());c.multiplyScalar(variation);const slope=Math.abs(terrainHeight(x+24,z,profile.kind)-terrainHeight(x-24,z,profile.kind))+Math.abs(terrainHeight(x,z+24,profile.kind)-terrainHeight(x,z-24,profile.kind));if(slope>15)c.lerp(new THREE.Color(.30,.32,.25),Math.min(.42,(slope-15)/85));if(profile.kind==="fields"&&Math.abs(z)>260)c.lerp(sand,Math.abs(Math.sin(x*.024)*Math.sin(z*.021))*.24)}
   // Keep grass below pavement to avoid coplanar runway z-fighting.
   pos.setY(k,coast?-.15:height-.09);colors.push(c.r,c.g,c.b);
  }
@@ -39,12 +39,13 @@ function landscape(code){
  const trunks=new THREE.InstancedMesh(new THREE.CylinderGeometry(.16,.24,1,6),new THREE.MeshStandardMaterial({color:0x635443,roughness:.96}),treeCount);
  const dummy=new THREE.Object3D();
  for(let k=0;k<buildingCount;k++){
-  const x=(rng()-.5)*3000,z=-(320+rng()*1100),w=8+rng()*20,d=8+rng()*18,h=code==="JFK"?10+rng()*65:5+rng()*16;
+  const cell=k%6,cx=-1100+(cell%3)*1050,cz=-460-Math.floor(cell/3)*580;
+  const x=cx+(rng()-.5)*640,z=cz+(rng()-.5)*230,w=8+rng()*20,d=8+rng()*18,h=code==="JFK"?10+rng()*65:5+rng()*16;
   const y=terrainHeight(x,z,profile.kind);dummy.position.set(x,y+h/2,z);dummy.scale.set(w,h,d);dummy.rotation.set(0,0,0);dummy.updateMatrix();buildings.setMatrixAt(k,dummy.matrix);const tone=.73+rng()*.27;buildings.setColorAt(k,new THREE.Color(tone,tone*.98,tone*.93));
   const rh=code==="JFK"?1.1:Math.max(1.4,Math.min(w,d)*.22);dummy.position.y=y+h+rh*.5;dummy.scale.set(w*1.03,rh,d*1.03);dummy.updateMatrix();roofs.setMatrixAt(k,dummy.matrix);roofs.setColorAt(k,new THREE.Color().setRGB(.65+rng()*.35,.68+rng()*.29,.70+rng()*.25));
  }
  for(let k=0;k<treeCount;k++){
-  const x=(rng()-.5)*3900,z=-(280+rng()*1550),h=4+rng()*8;
+  const grove=k%9,gx=-1650+(grove%5)*810,gz=-850-Math.floor(grove/5)*640;const x=gx+(rng()-.5)*590,z=gz+(rng()-.5)*430,h=5+rng()*9;
   const y=terrainHeight(x,z,profile.kind);dummy.position.set(x,y+h*.18,z);dummy.scale.set(h*.4,h*.36,h*.4);dummy.updateMatrix();trunks.setMatrixAt(k,dummy.matrix);
   dummy.position.set(x,y+h*.69,z);dummy.scale.set(h*.32,h*.43,h*.32);dummy.updateMatrix();trees.setMatrixAt(k,dummy.matrix);trees.setColorAt(k,new THREE.Color().setRGB(.7+rng()*.3,.8+rng()*.2,.7+rng()*.3));
  }

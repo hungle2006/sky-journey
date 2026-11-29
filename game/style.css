@@ -35,3 +35,9 @@ body[data-view="cockpit"] .flight,body[data-view="window"] .flight{padding:9px 1
 /* Minimal interior HUD, preserve all accessible metrics through the hide/show toggle. */
 @media(min-width:801px){body[data-view="cabin"] .flight,body[data-view="window"] .flight,body[data-view="cockpit"] .flight{max-width:365px;left:auto;right:12px;bottom:12px;padding:8px 11px;background:#101e2bd9;backdrop-filter:none}body[data-view="cabin"] .metrics,body[data-view="window"] .metrics,body[data-view="cockpit"] .metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px;padding-top:5px}body[data-view="cabin"] .flight .position{display:none}body[data-view="cabin"] .flight .route b{font-size:19px}}
 @media(max-width:800px){.flight{background:#101e2bd9}.flight .metrics small{font-size:8px}.flight .metrics b{font-size:12px}}
+
+/* Keep the view controls compact; make the current camera state obvious. */
+.cameraBar button[aria-pressed="true"]{background:#234654;border-color:#9de5df;color:#d2fff8}
+body[data-view="window"] .flight,body[data-view="cockpit"] .flight{background:#101e2bd2}
+body[data-view="aircraft"] .flight{background:#101e2be0}
+@media(min-width:801px){.flight{max-width:900px}.cameraBar button{font-weight:550}.stageTitle{font-size:17px}}

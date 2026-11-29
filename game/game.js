@@ -12,12 +12,12 @@ $("panelToggle").onclick=()=>{const open=document.body.classList.toggle("panel-o
 let renderer;try{renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});}catch(e){$("status").textContent="Thiết bị không hỗ trợ WebGL 2";throw e}
 renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;$("viewport").append(renderer.domElement);
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bbddd);
-scene.add(new THREE.HemisphereLight(0xe4f3ff,0x647184,.9));
+const hemi=new THREE.HemisphereLight(0xe4f3ff,0x647184,.9);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffecd5,2.5);sun.position.set(45,65,-25);scene.add(sun);
 const camera=new THREE.PerspectiveCamera(44,1,.035,3000);
 const loader=new GLTFLoader(),models={};
-const atmosphere=createAtmosphere(renderer,scene);
 const world=createWorld(scene);
+const atmosphere=createAtmosphere(renderer,scene,sun,hemi);atmosphere.initialize();
 let instruments=null;const wingView=new THREE.Group();scene.add(wingView);wingView.visible=false;
 const interiorLight=new THREE.PointLight(0xffe4bd,9,18,2);interiorLight.position.set(-2,2.2,0);scene.add(interiorLight);interiorLight.visible=false;
 let view="aircraft",yaw=.92,elev=.2,dist=61,lookYaw=0,lookPitch=0,flight=newFlight(makeRoute("DAD","NRT")),viewToken=0;
@@ -88,7 +88,8 @@ $("auto").onclick=()=>{flight.auto=!flight.auto;$("auto").textContent="Tự đ�
 $("pause").onclick=()=>{if(!flight.active)return;flight.paused=!flight.paused;$("pause").textContent=flight.paused?"Tiếp tục":"Tạm dừng"};
 $("cancelFlight").onclick=()=>{const auto=flight.auto;flight=newFlight(flight.route);flight.auto=auto;$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;$("pause").textContent="Tạm dừng";updateHUD()};
 $("hudToggle").onclick=()=>{const hidden=document.body.classList.toggle("hud-hidden");$("hudToggle").setAttribute("aria-pressed",String(hidden));$("hudToggle").textContent=hidden?"Hiện HUD":"Ẩn HUD"};
-$("quality").onchange=()=>{renderer.setPixelRatio(Math.min(devicePixelRatio,Number($("quality").value)));const box=$("viewport");renderer.setSize(box.clientWidth,box.clientHeight,false)};
+$("quality").onchange=()=>{const q=Number($("quality").value);renderer.setPixelRatio(Math.min(devicePixelRatio,q));atmosphere.setQuality(q);const box=$("viewport");renderer.setSize(box.clientWidth,box.clientHeight,false)};
+for(const id of ["period","weather"])$(id).onchange=()=>atmosphere.setPreset($("period").value,$("weather").value);
 addEventListener("keydown",e=>{if(["INPUT","SELECT","BUTTON"].includes(document.activeElement.tagName))return;if(["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","KeyW","KeyS"].includes(e.code)){keys.add(e.code);e.preventDefault()}});addEventListener("keyup",e=>keys.delete(e.code));addEventListener("blur",()=>keys.clear());
 for(const b of document.querySelectorAll("[data-key]")){b.onpointerdown=e=>{b.setPointerCapture(e.pointerId);keys.add(b.dataset.key)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>keys.delete(b.dataset.key)}
 let drag=null;const el=renderer.domElement;
@@ -99,17 +100,17 @@ el.addEventListener("wheel",e=>{if(view==="aircraft"){dist=clamp(dist+e.deltaY*.
 new ResizeObserver(()=>{const box=$("viewport");camera.aspect=box.clientWidth/Math.max(1,box.clientHeight);camera.updateProjectionMatrix();renderer.setSize(box.clientWidth,box.clientHeight,false)}).observe($("viewport"));
 route();updateHUD();$("quality").value=small.matches?"1":"1.5";$("quality").onchange();
 try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.ready="true"}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
-let last=performance.now();
+let last=performance.now();let perfClock=0,perfFrames=0;
 const target=new THREE.Vector3(),direction=new THREE.Vector3();
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)/1000);last=now;
+function frame(now){requestAnimationFrame(frame);const realDt=Math.max(0,(now-last)/1000);const dt=Math.min(.1,realDt);last=now;
  const f=flight;
  if(f.active&&!f.paused){
   const factor=Number($("rate").value),wasActive=f.active;
   const controls={throttle:Number(keys.has("KeyW"))-Number(keys.has("KeyS")),pitch:Number(keys.has("ArrowUp"))-Number(keys.has("ArrowDown")),bank:Number(keys.has("ArrowLeft"))-Number(keys.has("ArrowRight"))};
-  advance(f,dt*120*factor,controls);simTime+=dt;atmosphere.update(dt,Math.min(8,factor));
+  advance(f,dt*120*factor,controls);simTime+=dt;
   if(wasActive&&!f.active&&f.phase==="arrival"){const code=f.route.to;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;updateHUD()}
  }
- const environment=world.update(f,dt,view);atmosphere.cloudGroup.visible=environment.clouds;
+ const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
  if(models.aircraft){models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=44;camera.position.set(dist*Math.cos(elev)*Math.cos(yaw),dist*Math.sin(elev),dist*Math.cos(elev)*Math.sin(yaw));target.set(0,0,0)}
@@ -119,6 +120,6 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)
  if(view!=="aircraft"){direction.copy(target).sub(camera.position).normalize();direction.applyAxisAngle(new THREE.Vector3(0,1,0),lookYaw);direction.y+=lookPitch;target.copy(camera.position).add(direction)}
  camera.lookAt(target);
  if(instruments&&view==="cockpit"){instruments.update(dt,f);document.body.dataset.instrumentSpeed=String(Math.round(f.velocity/1.852));}
- camera.updateProjectionMatrix();renderer.render(scene,camera);document.body.dataset.drawCalls=String(renderer.info.render.calls);document.body.dataset.triangles=String(renderer.info.render.triangles);
+ camera.updateProjectionMatrix();renderer.render(scene,camera);document.body.dataset.drawCalls=String(renderer.info.render.calls);document.body.dataset.triangles=String(renderer.info.render.triangles);perfClock+=realDt;perfFrames++;if(perfClock>=1){const fps=Math.round(perfFrames/perfClock);document.body.dataset.fps=String(fps);$("perf").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls";perfClock=0;perfFrames=0;}
 }
 requestAnimationFrame(frame);

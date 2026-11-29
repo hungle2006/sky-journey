@@ -22,7 +22,7 @@ jobs:
           const {chromium}=require('playwright');
           const fs=require('node:fs');
           const assert=require('node:assert/strict');
-          const base='https://01a98707.chillstudy.pages.dev';
+          const base='https://a1bc35ec.chillstudy.pages.dev';
           const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
           const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
           (async()=>{
@@ -35,7 +35,7 @@ jobs:
           p.on('response',r=>{if(r.status()>=400)report.failures.push({status:r.status(),url:r.url()})});
           await p.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await p.waitForFunction(()=>!!window.ChillStudySession,{timeout:30000});
           mark('Main timer initialized');
-          const health=await (await p.request.get(base+'/api/health')).json();mark('Preview 6.4.4 RC1',health.version==='6.4.4-rc.1');
+          const health=await (await p.request.get(base+'/api/health')).json();mark('Preview 6.4.4 RC2',health.version==='6.4.4-rc.2');
 
           mark('No game requests from home',report.requests.length===0);
           await p.goto(base+'/sky-journey/',{waitUntil:'domcontentloaded',timeout:30000});
@@ -43,6 +43,13 @@ jobs:
           mark('Direct route and Chill Flight form visible');
           mark('Launcher settings initially collapsed',await p.locator('#skySettings').evaluate(el=>!el.open));
           mark('One primary Start visible',await p.locator('.sky-start:visible').count()===1);
+          const layout=await p.evaluate(()=>{const bounds=id=>{const r=document.querySelector(id).getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height,right:r.right,bottom:r.bottom}};return {panel:bounds('#skyjourney'),launch:bounds('#skyLaunch'),hero:bounds('.sky-hero'),copy:bounds('.sky-copy'),visual:bounds('.sky-visual-column'),start:bounds('#skyOpenStudy'),ticket:bounds('#skyTicket'),settings:bounds('#skySettings')}});
+          report.launchLayout=layout;
+          mark('Hero fills launch width and is not right aligned',Math.abs(layout.hero.width-layout.launch.width)<=2&&Math.abs(layout.hero.x-layout.launch.x)<=2);
+          mark('Balanced desktop columns',layout.copy.width/layout.visual.width>=.8&&layout.copy.width/layout.visual.width<=1.25&&layout.visual.x>layout.copy.right);
+          mark('Full width Start button',Math.abs(layout.start.width-layout.copy.width)<=2);
+          mark('Settings aligned under window',Math.abs(layout.settings.width-layout.visual.width)<=2);
+
           const cover=await p.request.get(base+'/sky-journey/cover.png');mark('Actual game cover loads',cover.ok()&&cover.headers()['content-type'].includes('image/png'));
           await p.locator('#skyChooseSimulator').click();mark('Simulator Start selected',await p.locator('#skyOpen').isVisible()&&!(await p.locator('#skySettings').isVisible()));
           await p.locator('#skyChooseStudy').click();mark('Chill Flight Start restored',await p.locator('#skyOpenStudy').isVisible());
@@ -53,6 +60,7 @@ jobs:
           await p.locator('#skySettings summary').click();
           await p.locator('#skyMinutes').fill('1');
           mark('Duration summary updates',await p.locator('#skyLaunchMeta').textContent().then(x=>x.startsWith('1 phút')));
+          mark('Start duration updates',await p.locator('#skyCtaTime').textContent()==='1 phút');
           await p.screenshot({path:'qa-output/01b-settings.png'});
           await p.locator('#skySettings summary').click();
           await p.locator('#skyOpenStudy').click();
@@ -158,6 +166,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: sky-launch-644rc1-qa
+          name: sky-launch-644rc2-qa
           path: qa-output/
           retention-days: 7

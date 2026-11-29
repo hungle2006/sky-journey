@@ -1,54 +1,48 @@
 import * as THREE from 'three';
-// Background-only cloud ray integration, with a bounded sample count.
+import {cloudAtlas,backgroundBudget} from './cloud-atlas.mjs';
+// Texture-driven cloud banks rendered into a separate low-resolution background pass.
 const vertex=`
 varying vec3 vWorld;
 void main(){vec4 p=modelMatrix*vec4(position,1.);vWorld=p.xyz;gl_Position=projectionMatrix*viewMatrix*p;}
 `;
 const fragment=`
 uniform vec3 skyTop,skyHorizon,skyBottom,sunDir,sunTint;
-uniform float daylight,cloudiness,cloudTime,aboveCloud,quality,volumes,wetness;
+uniform float daylight,cloudiness,cloudTime,aboveCloud,volumes,wetness;
+uniform sampler2D densityMap;
 varying vec3 vWorld;
 float hash(vec3 p){p=fract(p*.3183099+vec3(.13,.71,.37));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-float noise(vec3 p){vec3 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
-return mix(mix(mix(hash(i),hash(i+vec3(1,0,0)),f.x),mix(hash(i+vec3(0,1,0)),hash(i+vec3(1,1,0)),f.x),f.y),
-mix(mix(hash(i+vec3(0,0,1)),hash(i+vec3(1,0,1)),f.x),mix(hash(i+vec3(0,1,1)),hash(i+vec3(1,1,1)),f.x),f.y),f.z);}
-float field(vec3 p,float bottom,float top){
- float y=(p.y-bottom)/(top-bottom);
- vec3 q=p*vec3(.012,.033,.012)+vec3(cloudTime*.009,0.,cloudTime*.002);
- float n=noise(q)*.58+noise(q*2.15+9.3)*.27+noise(q*4.3+2.1)*.15;
- float shape=smoothstep(0.,.18,y)*(1.-smoothstep(.65,1.,y));
- return smoothstep(.70-cloudiness*.38,.91-cloudiness*.32,n)*shape;
+vec4 cloud(vec3 d,float altitude,float scale,float offset){
+ if(abs(d.y)<.012)return vec4(0.);
+ float t=(altitude-cameraPosition.y)/d.y;
+ if(t<0.||t>1550.)return vec4(0.);
+ vec2 uv=(cameraPosition.xz+d.xz*t)*scale+vec2(cloudTime*.0006,cloudTime*.00023)+offset;
+ vec3 n=texture2D(densityMap,uv).rgb;
+ float threshold=mix(.61,.32,cloudiness);
+ float alpha=smoothstep(threshold,threshold+.19,n.r+n.b*.045);
+ float edge=1.-smoothstep(820.,1550.,t);
+ // Sunward density gradient adds shape to the baked clouds without ray marching.
+ float neighbor=texture2D(densityMap,uv+sunDir.xz*.012).r;
+ float lighting=clamp(.62+(n.r-neighbor)*4.4+(n.g-.5)*.36,0.,1.);
+ vec3 shadow=mix(vec3(.025,.04,.085),vec3(.44,.59,.75),daylight);
+ vec3 lit=mix(vec3(.13,.19,.32),vec3(1.50,1.48,1.42)*mix(vec3(1.),sunTint,.38),daylight);
+ vec3 color=mix(shadow,lit,lighting)*(1.-wetness*.32);
+ return vec4(color,alpha*edge);
 }
 void main(){
  vec3 d=normalize(vWorld-cameraPosition);
  float h=max(d.y,0.);
- vec3 color=mix(skyHorizon,skyTop,pow(h,.45));color=mix(color,skyBottom,smoothstep(0.,.85,-d.y));
+ vec3 color=mix(skyHorizon,skyTop,pow(h,.48));color=mix(color,skyBottom,smoothstep(0.,.85,-d.y));
  float s=max(dot(d,sunDir),0.);
- color+=sunTint*daylight*(.22*pow(s,20.)+3.2*pow(s,1500.));
- if(daylight<.15){vec3 p=floor(d*950.);float star=step(.9987,hash(p))*smoothstep(.04,.30,d.y);color+=vec3(star*.6);}
- if(volumes>.5&&abs(d.y)>.015){
-  float bottom=mix(65.,-48.,aboveCloud),top=mix(112.,-12.,aboveCloud);
-  float ta=(bottom-cameraPosition.y)/d.y,tb=(top-cameraPosition.y)/d.y;
-  float entry=max(0.,min(ta,tb)),leave=min(980.,max(ta,tb));
-  if(leave>entry){
-   float count=quality<.9?8.:quality<1.2?12.:20.;
-   float ds=(leave-entry)/count,trans=1.;vec3 accum=vec3(0.);
-   for(int i=0;i<20;i++){
-    if(float(i)>=count||trans<.025)break;
-    vec3 p=cameraPosition+d*(entry+(float(i)+.5)*ds);
-    float density=field(p,bottom,top);
-    if(density>.002){
-     float shade=clamp(.63+(density-field(p+sunDir*12.,bottom,top))*2.3,0.,1.);
-     vec3 dark=mix(vec3(.035,.055,.095),vec3(.49,.64,.79),daylight);
-     vec3 lit=mix(vec3(.18,.23,.36),vec3(1.55,1.52,1.45)*mix(vec3(1.),sunTint,.37),daylight);
-     vec3 c=mix(dark,lit,shade)*(1.-wetness*.35);
-     float alpha=1.-exp(-density*ds*.16);accum+=trans*alpha*c;trans*=1.-alpha;
-    }
-   }
-   color=color*trans+accum;
-  }
+ color+=sunTint*daylight*(.25*pow(s,18.)+3.2*pow(s,1400.));
+ if(daylight<.15){float star=step(.9987,hash(floor(d*950.)))*smoothstep(.04,.30,d.y);color+=vec3(star*.6);}
+ if(volumes>.5){
+  // Distant cirrus and two staggered banks; density atlas gives coherent shapes.
+  vec4 a=cloud(d,mix(145.,-62.,aboveCloud),.0018,.17);
+  vec4 b=cloud(d,mix(94.,-32.,aboveCloud),.0032,.43);
+  vec4 c=cloud(d,mix(65.,-14.,aboveCloud),.0044,.71);
+  color=mix(color,a.rgb,a.a*.43);color=mix(color,b.rgb,b.a*.82);color=mix(color,c.rgb,c.a*.70);
  }
- color=mix(color,skyHorizon,wetness*.30);
+ color=mix(color,skyHorizon,wetness*.24);
  gl_FragColor=vec4(color,1.);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>
@@ -63,12 +57,15 @@ const presets={
 const weather={clear:{cloud:.42,wet:0,fog:0},cloudy:{cloud:.88,wet:.12,fog:.1},rain:{cloud:.98,wet:.8,fog:.35},fog:{cloud:.75,wet:.4,fog:.8},snow:{cloud:.9,wet:.48,fog:.48}};
 export function createAtmosphere(renderer,scene,sun,hemi){
  const p=presets.day;
- const uniforms={skyTop:{value:new THREE.Color(...p.top)},skyHorizon:{value:new THREE.Color(...p.horizon)},skyBottom:{value:new THREE.Color(...p.bottom)},sunDir:{value:new THREE.Vector3(...p.sun).normalize()},sunTint:{value:new THREE.Color(...p.tint)},daylight:{value:p.day},cloudiness:{value:.55},cloudTime:{value:0},aboveCloud:{value:0},quality:{value:1},volumes:{value:1},wetness:{value:0}};
+ const atlas=new THREE.DataTexture(cloudAtlas(),256,256,THREE.RGBAFormat);atlas.wrapS=atlas.wrapT=THREE.RepeatWrapping;atlas.minFilter=THREE.LinearMipmapLinearFilter;atlas.magFilter=THREE.LinearFilter;atlas.generateMipmaps=true;atlas.needsUpdate=true;
+ const uniforms={skyTop:{value:new THREE.Color(...p.top)},skyHorizon:{value:new THREE.Color(...p.horizon)},skyBottom:{value:new THREE.Color(...p.bottom)},sunDir:{value:new THREE.Vector3(...p.sun).normalize()},sunTint:{value:new THREE.Color(...p.tint)},daylight:{value:p.day},cloudiness:{value:.55},cloudTime:{value:0},aboveCloud:{value:0},quality:{value:1},volumes:{value:1},wetness:{value:0},densityMap:{value:atlas}};
  const material=new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms,side:THREE.BackSide,depthWrite:false});
- const sky=new THREE.Mesh(new THREE.SphereGeometry(2700,32,20),material);sky.renderOrder=-100;sky.frustumCulled=false;scene.add(sky);
+ const sky=new THREE.Mesh(new THREE.SphereGeometry(2700,32,20),material);sky.renderOrder=-100;sky.frustumCulled=false;const skyScene=new THREE.Scene();skyScene.add(sky);
+ const skyRT=new THREE.WebGLRenderTarget(2,2,{depthBuffer:false,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,type:THREE.UnsignedByteType});
+ let backgroundDirty=true,elapsed=10;const oldPosition=new THREE.Vector3(),oldRotation=new THREE.Quaternion();let oldFov=-1,oldAspect=-1;
  const iblScene=new THREE.Scene(),iblMat=material.clone();iblMat.uniforms.volumes.value=0;
  const dome=new THREE.Mesh(new THREE.SphereGeometry(10,32,20),iblMat);iblScene.add(dome);
- const pmrem=new THREE.PMREMGenerator(renderer);let target=null,period="day",condition="clear",view="aircraft",q=1,dirty=true,high=false;
+ const pmrem=new THREE.PMREMGenerator(renderer);let target=null;const iblCache=new Map();let period="day",condition="clear",view="aircraft",q=1,dirty=true,high=false;
  const rainCount=200,rainPositions=new Float32Array(rainCount*6),rainSeeds=[];
  let seed=71;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  for(let n=0;n<rainCount;n++)rainSeeds.push([(rand()-.5)*120,(rand()-.5)*75,(rand()-.5)*120]);
@@ -77,8 +74,8 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  const snowGeo=new THREE.BufferGeometry();const snowPositions=new Float32Array(rainCount*3);snowGeo.setAttribute("position",new THREE.BufferAttribute(snowPositions,3).setUsage(THREE.DynamicDrawUsage));
  const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xeef4ff,size:.38,transparent:true,opacity:.65,depthWrite:false}));snow.frustumCulled=false;snow.visible=false;scene.add(snow);
  function particles(dt){for(let n=0;n<rainCount;n++){let p=rainSeeds[n];p[1]-=dt*(rain.visible?22:3);p[0]-=dt*3;if(p[1]<-38)p[1]+=76;if(p[0]<-60)p[0]+=120;rainPositions.set([p[0],p[1],p[2],p[0]+.55,p[1]+2.1,p[2]],n*6);snowPositions.set(p,n*3)}rainGeo.attributes.position.needsUpdate=true;snowGeo.attributes.position.needsUpdate=true}
- function refreshIBL(){for(const k of ["skyTop","skyHorizon","skyBottom","sunDir","sunTint","daylight"]) {const v=uniforms[k].value;iblMat.uniforms[k].value=typeof v==="number"?v:v.clone()}const next=pmrem.fromScene(iblScene,.04,.1,100);scene.environment=next.texture;if(target)target.dispose();target=next;dirty=false;}
- function apply(){const pp=presets[period],ww=weather[condition];uniforms.skyTop.value.setRGB(...pp.top);uniforms.skyHorizon.value.setRGB(...pp.horizon);uniforms.skyBottom.value.setRGB(...pp.bottom);uniforms.sunDir.value.set(...pp.sun).normalize();uniforms.sunTint.value.setRGB(...pp.tint);uniforms.daylight.value=pp.day;uniforms.cloudiness.value=ww.cloud;uniforms.wetness.value=ww.wet;
+ function refreshIBL(){if(iblCache.has(period)){target=iblCache.get(period);scene.environment=target.texture;dirty=false;return}for(const k of ["skyTop","skyHorizon","skyBottom","sunDir","sunTint","daylight"]) {const v=uniforms[k].value;iblMat.uniforms[k].value=typeof v==="number"?v:v.clone()}const next=pmrem.fromScene(iblScene,.04,.1,100);scene.environment=next.texture;target=next;iblCache.set(period,next);dirty=false;}
+ function apply(){backgroundDirty=true;const pp=presets[period],ww=weather[condition];uniforms.skyTop.value.setRGB(...pp.top);uniforms.skyHorizon.value.setRGB(...pp.horizon);uniforms.skyBottom.value.setRGB(...pp.bottom);uniforms.sunDir.value.set(...pp.sun).normalize();uniforms.sunTint.value.setRGB(...pp.tint);uniforms.daylight.value=pp.day;uniforms.cloudiness.value=ww.cloud;uniforms.wetness.value=ww.wet;
  sun.position.copy(uniforms.sunDir.value).multiplyScalar(100);sun.color.copy(uniforms.sunTint.value);sun.intensity=pp.power*(1-ww.wet*.55);
  hemi.intensity=.3+pp.day*.7;hemi.color.copy(uniforms.skyHorizon.value);scene.environmentIntensity=(view==="aircraft"?.85:.42)*(.22+.78*pp.day);
  if(scene.fog){scene.fog.color.copy(uniforms.skyHorizon.value);scene.fog.near=THREE.MathUtils.lerp(180,12,ww.fog);scene.fog.far=THREE.MathUtils.lerp(2100,190,ww.fog)}
@@ -86,5 +83,16 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  document.body.dataset.period=period;document.body.dataset.weather=condition;document.body.dataset.cloudQuality=String(q);
  if(dirty)refreshIBL();particles(0);
  }
- return {setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){const now=v>1100;if(now!==high){high=now;uniforms.aboveCloud.value=now?1:0;apply()}},update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
+ function renderBackground(camera,dt){
+  const size=renderer.getDrawingBufferSize(new THREE.Vector2()),budget=backgroundBudget(q,size.x,size.y);
+  if(skyRT.width!==budget.width||skyRT.height!==budget.height){skyRT.setSize(budget.width,budget.height);backgroundDirty=true}
+  elapsed+=dt;const moved=camera.position.distanceToSquared(oldPosition)>.006||1-Math.abs(camera.quaternion.dot(oldRotation))>.00002||camera.fov!==oldFov||camera.aspect!==oldAspect;
+  if(backgroundDirty||moved||elapsed>=budget.interval){
+   const before=renderer.getRenderTarget();renderer.setRenderTarget(skyRT);renderer.render(skyScene,camera);renderer.setRenderTarget(before);
+   // The main scene samples a small precomposed linear background. Its own geometry remains full resolution.
+   scene.background=skyRT.texture;oldPosition.copy(camera.position);oldRotation.copy(camera.quaternion);oldFov=camera.fov;oldAspect=camera.aspect;elapsed=0;backgroundDirty=false;
+  }
+  document.body.dataset.backgroundSize=skyRT.width+"x"+skyRT.height;
+ }
+ return {renderBackground,setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){const now=v>1100;if(now!==high){high=now;uniforms.aboveCloud.value=now?1:0;apply()}},update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
 }

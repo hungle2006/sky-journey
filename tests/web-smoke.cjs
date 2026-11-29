@@ -10,7 +10,7 @@ const reports=[];
   const page=await browser.newPage({viewport:{width,height}});page.setDefaultTimeout(90000);
   page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="error")errors.push(m.text())});
   await page.goto("http://127.0.0.1:"+server.address().port+"/?qa=1");
-  await page.waitForSelector("body[data-ready=true]",{timeout:90000});await page.locator("#adaptive").uncheck();return page;
+  await page.waitForSelector("body[data-ready=true]",{timeout:90000});if(width<=800){await page.locator("#panelToggle").click();await page.locator("#adaptive").uncheck();await page.locator("#panelToggle").click()}else await page.locator("#adaptive").uncheck();return page;
  }
  async function frameAfter(page,action){
   const prev=await page.evaluate(()=>Number(document.body.dataset.frame));

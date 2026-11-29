@@ -16,7 +16,8 @@ function landscape(code){
   const coast=profile.water&&z>780+170*Math.sin(x*.003);
   const c=coast?water.clone():base.clone().lerp(hill,Math.min(1,height/100));
   if(!coast){const variation=.83+.25*rng();c.multiplyScalar(variation);if(profile.kind==="fields"&&Math.abs(z)>260)c.lerp(sand,Math.abs(Math.sin(x*.024)*Math.sin(z*.021))*.24)}
-  pos.setY(k,coast?-.15:height);colors.push(c.r,c.g,c.b);
+  // Keep grass below pavement to avoid coplanar runway z-fighting.
+  pos.setY(k,coast?-.15:height-.09);colors.push(c.r,c.g,c.b);
  }
  geo.setAttribute("color",new THREE.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
  group.add(new THREE.Mesh(geo,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.96})));

@@ -22,7 +22,7 @@ jobs:
           const {chromium}=require('playwright');
           const fs=require('node:fs');
           const assert=require('node:assert/strict');
-          const base='https://4d7531bc.chillstudy.pages.dev';
+          const base='https://c75eaa90.chillstudy.pages.dev';
           const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
           const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
           (async()=>{
@@ -49,7 +49,15 @@ jobs:
           const frame=p.frameLocator('#skyFrame iframe');
           await frame.locator('body[data-rendered-view="window"]').waitFor({timeout:30000});
           mark('Embedded 3D window rendered');
-          mark('Cinematic renderer active',await frame.locator('body').getAttribute('data-cinematic')==='c1');
+          mark('Cinematic renderer active',await frame.locator('body').getAttribute('data-cinematic')==='c2');
+          const crypto=require('node:crypto');
+          const expected={'cabin':'405bae9a4ee239686c60e474b5938cc6b6bcb74c7b3ababf03ced1716166ca6c','cockpit':'1deb0b036ec38c2f88f3e959aa24fad608879039f2529d11e3e700a0807ac01c'};
+          for(const [name,digest] of Object.entries(expected)){
+            const res=await p.request.get(base+'/sky-journey/game/4.5.1/assets/'+name+'.glb?cinema=c2');
+            mark('Live '+name+' GLB verified against Blender build',res.ok()&&crypto.createHash('sha256').update(await res.body()).digest('hex')===digest);
+          }
+          mark('New cabin requested by embedded game',report.requests.some(x=>x.includes('/assets/cabin.glb?cinema=c2')));
+
           mark('Desktop game frame fits viewport',await p.locator('#skyFrame').evaluate(el=>el.getBoundingClientRect().bottom<=innerHeight+2));
           await p.screenshot({path:'qa-output/02-window-ready.png'});
           const initial=await p.evaluate(()=>JSON.parse(localStorage.getItem('chill-study-v02')||'{}').history?.length||0);
@@ -99,6 +107,15 @@ jobs:
           await q.screenshot({path:'qa-output/08-night.png'});
           mark('Time of day presets applied');
           await q.close();
+          const mob=await b.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,isMobile:true,hasTouch:true});
+          mob.on('pageerror',e=>report.errors.push(String(e)));
+          mob.on('response',r=>{if(r.status()>=400)report.failures.push({status:r.status(),url:r.url()})});
+          await mob.goto(base+'/sky-journey/',{waitUntil:'domcontentloaded',timeout:30000});
+          await mob.locator('#skyOpenStudy').click();
+          await mob.waitForFunction(()=>document.querySelector('#skyStudyStart')&&!document.querySelector('#skyStudyStart').disabled,{timeout:90000});
+          mark('Mobile viewport actual window 3D rendered',await mob.frameLocator('#skyFrame iframe').locator('body').getAttribute('data-rendered-view')==='window');
+          await mob.screenshot({path:'qa-output/09-mobile-window.png',fullPage:true});
+          await mob.close();
           mark('No uncaught browser exceptions',report.errors.length===0);
           mark('No HTTP failures',report.failures.length===0);
           mark('No shader compilation errors',!report.console.some(x=>/shader error|shader compile|VALIDATE_STATUS/i.test(x)));
@@ -111,6 +128,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cinematic-643rc5-qa
+          name: cinematic-643rc6-qa
           path: qa-output/
           retention-days: 7

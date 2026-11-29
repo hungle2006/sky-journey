@@ -47,3 +47,6 @@ See [ROADMAP.md](ROADMAP.md). Artifact includes exterior and rear renders, cabin
 
 ## 4.1A Cinematic Realism
 See [iteration notes](docs/4.1A.md). The CI artifact adds six exterior views and two close-ups, embedded panel roughness and an analytic sky/IBL in the web game. Original procedural assets, no paid API. Visual acceptance and real-device performance remain pending.
+
+## 4.3 Living World
+See [docs/4.3.md](docs/4.3.md). Adds a fictional Blender airport and procedural world profiles linked to flight phases. The scenery is not real airport/terrain data.

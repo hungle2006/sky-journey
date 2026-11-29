@@ -1,0 +1,93 @@
+"""Original fictional modular airport, using the same X-forward convention as the aircraft.
+Dimensions are compressed for a web game, not real-world airport charts."""
+import bpy, math, json, os
+from pathlib import Path
+from mathutils import Vector
+OUT=Path(__file__).resolve().parents[1]/"output";OUT.mkdir(exist_ok=True)
+bpy.ops.wm.read_factory_settings(use_empty=True)
+s=bpy.context.scene
+def mat(name,c,rough=.6,metal=0,em=0):
+    m=bpy.data.materials.new(name);m.diffuse_color=(*c,1);m.use_nodes=True
+    p=m.node_tree.nodes.get("Principled BSDF");p.inputs["Base Color"].default_value=(*c,1);p.inputs["Roughness"].default_value=rough;p.inputs["Metallic"].default_value=metal
+    if em:p.inputs["Emission Color"].default_value=(*c,1);p.inputs["Emission Strength"].default_value=em
+    return m
+asphalt=mat("Runway asphalt",(.055,.068,.075),.91)
+concrete=mat("Apron concrete",(.31,.34,.35),.84)
+white=mat("Runway white",(.86,.88,.84),.8)
+yellow=mat("Taxi yellow",(.9,.62,.10),.7)
+steel=mat("Terminal frame",(.31,.36,.39),.32,.5)
+glass=mat("Terminal blue glass",(.08,.20,.28),.24,.45)
+roof=mat("Terminal roof",(.66,.71,.73),.36,.15)
+dark=mat("Rubber and equipment",(.035,.043,.049),.75)
+lamp=mat("Runway lamps",(.75,.87,1),.25,0,2)
+green=mat("Threshold lamps",(.03,.65,.16),.3,0,2)
+red=mat("Runway end lamps",(.7,.04,.025),.3,0,2)
+grass=mat("Grass base",(.13,.23,.12),.95)
+def box(name,loc,size,m,bevel=0):
+    bpy.ops.mesh.primitive_cube_add(size=1,location=loc);o=bpy.context.object;o.name=name;o.dimensions=size
+    bpy.ops.object.transform_apply(location=False,rotation=False,scale=True);o.data.materials.append(m)
+    if bevel:
+        mod=o.modifiers.new("Edge radius","BEVEL");mod.width=bevel;mod.segments=2
+        bpy.ops.object.modifier_apply(modifier=mod.name)
+    return o
+def cylinder(name,loc,r,depth,m,vertices=12):
+    bpy.ops.mesh.primitive_cylinder_add(vertices=vertices,radius=r,depth=depth,location=loc);o=bpy.context.object;o.name=name;o.data.materials.append(m);return o
+# Ground reference is z=0. Aircraft wheels are positioned at it in Three.js.
+box("Main runway", (0,0,-.12),(1600,48,.24),asphalt)
+box("Parallel taxiway", (0,85,-.1),(1540,25,.20),asphalt)
+box("Terminal apron",(-160,139,-.08),(630,95,.16),concrete)
+for x in [-560,0,560]:
+    box("Runway connector",(x,42,-.08),(24,86,.16),asphalt)
+    box("Connector center stripe",(x,42,.035),(.24,82,.04),yellow)
+box("Taxiway center stripe",(0,85,.035),(1500,.28,.04),yellow)
+for y in [-22,22]:box("Runway edge stripe",(0,y,.035),(1560,.32,.04),white)
+for x in range(-690,691,54):box("Runway centerline",(x,0,.035),(24,.58,.035),white)
+for sign in [-1,1]:
+    for y in [-16,-12,-8,-4,4,8,12,16]:box("Threshold bar",(sign*752,y,.035),(28,2,.035),white)
+    for y in [-13,13]:
+        box("Aim point",(sign*612,y,.035),(34,5,.035),white)
+    for y in range(-21,22,3):box("Threshold light",(sign*781,y,.12),(.32,.32,.18),green if sign<0 else red)
+for x in range(-770,771,40):
+    for y in [-25,25]:box("Runway edge lamp",(x,y,.12),(.32,.32,.22),lamp)
+# Terminal facade and modular concourse. Airport is fictional, no copied layout.
+box("Concourse main mass",(-160,181,7),(280,30,14),glass,.45)
+box("Concourse roof",(-160,181,14.7),(286,34,1.4),roof,.65)
+box("Terminal plinth",(-160,181,.8),(280,32,1.6),concrete,.12)
+for x in range(-292,-19,12):
+    box("Facade mullion",(x,165.85,7),(.42,.52,12),steel)
+    box("Facade horizontal frame",(x,165.65,8.2),(12,.28,.24),steel)
+for x in [-270,-220,-170,-120,-70]:
+    box("Gate corridor",(x,150,6),(8,30,4.2),glass,.3)
+    box("Gate corridor roof",(x,150,8.4),(9,31,.65),roof,.15)
+    box("Jet bridge", (x-8,130,4.7),(19,5.8,3.1),steel,.25)
+    cylinder("Bridge support",(x-6,130,1.9),.65,3.8,steel)
+    for dx in [-13,13]:box("Apron stand guide",(x+dx,127,.04),(.22,34,.04),yellow)
+for x in [45,95]:
+    box("Maintenance hangar",(x,180,8),(42,36,16),concrete,.3)
+    box("Hangar roof",(x,180,16.1),(44,38,.7),roof,.2)
+    box("Hangar door",(x,161.9,6),(35,.4,11),steel)
+cylinder("Control tower shaft",(70,135,12),3.3,24,concrete,20)
+cylinder("Control tower observation",(70,135,25),6,4.5,glass,12)
+cylinder("Control tower roof",(70,135,27.6),6.7,.9,roof,12)
+cylinder("Tower aerial",(70,135,30),.12,4,steel)
+# Small service equipment with readable scale.
+for x in [-250,-150,-50]:
+    box("Service vehicle",(x,117,1),(5,2.1,1.9),roof,.2)
+    box("Service cab",(x+1.4,117,1.7),(1.4,2,1.1),glass,.15)
+    for dx in [-1.5,1.5]:
+        for dy in [-1,1]:
+            ob=cylinder("Service wheel",(x+dx,117+dy,.48),.48,.23,dark);ob.rotation_euler.x=math.pi/2
+# Export before adding preview-only grass and lights.
+bpy.ops.object.select_all(action="SELECT")
+bpy.ops.export_scene.gltf(filepath=str(OUT/"airport.glb"),export_format="GLB",use_selection=True,export_draco_mesh_compression_enable=False)
+count=sum(o.type=="MESH" for o in s.objects)
+box("Preview grass",(0,0,-.45),(1900,1000,.5),grass)
+s.world=bpy.data.worlds.new("Airport daylight");s.world.use_nodes=True
+bg=s.world.node_tree.nodes.get("Background");bg.inputs[0].default_value=(.43,.63,.83,1);bg.inputs[1].default_value=.8
+def aim(o,t):o.rotation_euler=(Vector(t)-o.location).to_track_quat("-Z","Y").to_euler()
+bpy.ops.object.light_add(type="SUN",location=(200,-180,280));sun=bpy.context.object;aim(sun,(0,0,0));sun.data.energy=2.5;sun.data.angle=.06
+bpy.ops.object.camera_add(location=(100,-245,125));cam=bpy.context.object;aim(cam,(-95,95,4));cam.data.lens=41;cam.data.clip_end=3000;s.camera=cam
+s.render.engine="CYCLES";s.cycles.device="CPU";s.cycles.samples=48 if os.environ.get("SKY_QUALITY")=="studio" else 24;s.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1"
+s.render.resolution_x=960;s.render.resolution_y=600;s.render.resolution_percentage=100;s.render.image_settings.file_format="PNG";s.view_settings.view_transform="AgX"
+s.render.filepath=str(OUT/"airport.png");bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"airport.blend"),compress=False);bpy.ops.render.render(write_still=True)
+(OUT/"airport-manifest.json").write_text(json.dumps({"meshes":count,"fictional":True,"runway_visual_length":1600,"source":"Original procedural assets"},indent=2))

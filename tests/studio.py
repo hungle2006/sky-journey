@@ -3,7 +3,7 @@ import json,struct
 from pathlib import Path
 p=Path(__file__).resolve().parents[1]/"output"
 results={}
-for name in ("cabin","cockpit"):
+for name in ("cabin","cockpit","airport"):
     b=(p/(name+".glb")).read_bytes()
     magic,v,n=struct.unpack_from("<4sII",b)
     assert (magic,v,n)==(b"glTF",2,len(b))
@@ -12,7 +12,7 @@ for name in ("cabin","cockpit"):
     assert not any("uri" in x for x in g.get("buffers",[]))
     assert (p/(name+".blend")).read_bytes()[:7]==b"BLENDER"
     results[name]={"meshes":len(g["meshes"]),"bytes":len(b)}
-for name in ("exterior-rear","exterior-side","exterior-top","exterior-front","exterior-quarter","detail-engine","detail-nose","cabin","cabin-window","cockpit"):
+for name in ("exterior-rear","exterior-side","exterior-top","exterior-front","exterior-quarter","detail-engine","detail-nose","cabin","cabin-window","cockpit","airport"):
     b=(p/(name+".png")).read_bytes()
     assert b[:8]==b"\x89PNG\r\n\x1a\n"
     assert len(b)>10000

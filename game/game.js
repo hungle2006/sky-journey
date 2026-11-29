@@ -4,6 +4,7 @@ import {createAtmosphere} from './atmosphere.js';
 import {installInstruments} from './instruments.js';
 import {ports,makeRoute,newFlight,startFlight,advance,phaseNames} from './flight.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
+import {createWorld} from './world.js';
 const $=id=>document.getElementById(id);
 for(const [code,city,country] of ports)for(const id of ["origin","destination"]){const o=document.createElement("option");o.value=code;o.textContent=code+" · "+city+" / "+country;$(id).append(o)}
 $("destination").value="NRT";
@@ -13,9 +14,10 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,1.6));renderer.outputColorSpace
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x9bbddd);
 scene.add(new THREE.HemisphereLight(0xe4f3ff,0x647184,.9));
 const sun=new THREE.DirectionalLight(0xffecd5,2.5);sun.position.set(45,65,-25);scene.add(sun);
-const camera=new THREE.PerspectiveCamera(44,1,.035,900);
+const camera=new THREE.PerspectiveCamera(44,1,.035,3000);
 const loader=new GLTFLoader(),models={};
 const atmosphere=createAtmosphere(renderer,scene);
+const world=createWorld(scene);
 let instruments=null;const wingView=new THREE.Group();scene.add(wingView);wingView.visible=false;
 const interiorLight=new THREE.PointLight(0xffe4bd,9,18,2);interiorLight.position.set(-2,2.2,0);scene.add(interiorLight);interiorLight.visible=false;
 let view="aircraft",yaw=.92,elev=.2,dist=61,lookYaw=0,lookPitch=0,flight=newFlight(makeRoute("DAD","NRT")),viewToken=0;
@@ -96,7 +98,7 @@ el.onpointerup=el.onpointercancel=el.onlostpointercapture=()=>drag=null;
 el.addEventListener("wheel",e=>{if(view==="aircraft"){dist=clamp(dist+e.deltaY*.04,40,100);e.preventDefault()}},{passive:false});
 new ResizeObserver(()=>{const box=$("viewport");camera.aspect=box.clientWidth/Math.max(1,box.clientHeight);camera.updateProjectionMatrix();renderer.setSize(box.clientWidth,box.clientHeight,false)}).observe($("viewport"));
 route();updateHUD();$("quality").value=small.matches?"1":"1.5";$("quality").onchange();
-try{await loadModel("aircraft");await show("aircraft");$("start").disabled=false;document.body.dataset.ready="true"}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
+try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.ready="true"}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
 let last=performance.now();
 const target=new THREE.Vector3(),direction=new THREE.Vector3();
 function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)/1000);last=now;
@@ -107,7 +109,8 @@ function frame(now){requestAnimationFrame(frame);const dt=Math.min(.1,(now-last)
   advance(f,dt*120*factor,controls);simTime+=dt;atmosphere.update(dt,Math.min(8,factor));
   if(wasActive&&!f.active&&f.phase==="arrival"){const code=f.route.to;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;updateHUD()}
  }
- uiClock+=dt;if(uiClock>.1){updateHUD();uiClock=0}
+ const environment=world.update(f,dt,view);atmosphere.cloudGroup.visible=environment.clouds;
+ uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
  if(models.aircraft){models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=44;camera.position.set(dist*Math.cos(elev)*Math.cos(yaw),dist*Math.sin(elev),dist*Math.cos(elev)*Math.sin(yaw));target.set(0,0,0)}
  else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);target.set(5.5,1.42,0)}

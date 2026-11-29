@@ -1,0 +1,86 @@
+name: Chill Flight integration QA (preview only)
+on:
+  push:
+    branches: ['qa/chill-flight-643rc3']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  integration:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Playwright
+        run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium --with-deps
+      - name: Exercise live preview
+        run: |
+          mkdir -p qa-output
+          cat > qa-run.cjs <<'EOF'
+          const {chromium}=require('playwright');
+          const fs=require('node:fs');
+          const assert=require('node:assert/strict');
+          const base='https://0b6ac4a5.chillstudy.pages.dev';
+          const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
+          const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
+          (async()=>{
+          const b=await chromium.launch({headless:true,args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+          try{
+          const p=await b.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1});
+          p.on('pageerror',e=>report.errors.push(String(e)));
+          p.on('console',m=>{if(['error','warning'].includes(m.type()))report.console.push(m.type()+': '+m.text().slice(0,700))});
+          p.on('request',r=>{if(r.url().includes('/sky-journey/game/'))report.requests.push(r.url())});
+          p.on('response',r=>{if(r.status()>=400)report.failures.push({status:r.status(),url:r.url()})});
+          await p.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await p.waitForFunction(()=>!!window.ChillStudySession,{timeout:30000});
+          mark('Main timer initialized');
+          mark('No game requests from home',report.requests.length===0);
+          await p.goto(base+'/sky-journey/',{waitUntil:'domcontentloaded',timeout:30000});
+          await p.locator('#skyOpenStudy').waitFor({state:'visible',timeout:30000});
+          mark('Direct route and Chill Flight form visible');
+          await p.screenshot({path:'qa-output/01-selection-desktop.png'});
+          const model=await p.evaluate(()=>{const m=ChillSkyStudyModel,c={from:'DAD',to:'NRT',minutes:25,view:'window',period:'day',weather:'cloudy'};return [m.validConfig(c),!m.validConfig({...c,to:'DAD'}),!m.validConfig({...c,minutes:181}),m.progress({durationSeconds:1500,seconds:750})===.5,m.progress({durationSeconds:1500,seconds:-1})===1,m.classify({free:true,running:true,seconds:20})==='blocked',m.classify({free:false,running:true,mode:'short'})==='blocked',m.classify({free:false,running:true,mode:'focus'})==='existing',m.classify({free:false,running:false,phase:'idle',mode:'focus'})==='new']});
+          mark('Nine model assertions',model.every(Boolean));
+          await p.locator('#skyMinutes').fill('1');
+          await p.locator('#skyOpenStudy').click();
+          await p.waitForFunction(()=>document.querySelector('#skyStudyStart')&&!document.querySelector('#skyStudyStart').disabled,{timeout:90000});
+          const frame=p.frameLocator('#skyFrame iframe');
+          await frame.locator('body[data-rendered-view="window"]').waitFor({timeout:30000});
+          mark('Embedded 3D window rendered');
+          await p.screenshot({path:'qa-output/02-window-ready.png'});
+          const initial=await p.evaluate(()=>JSON.parse(localStorage.getItem('chill-study-v02')||'{}').history?.length||0);
+          await p.locator('#skyStudyStart').click();
+          const session=await p.evaluate(()=>ChillStudySession.snapshot());
+          mark('Shared timer started',session.running&&session.durationSeconds===60&&!!session.id);
+          await p.waitForTimeout(1200);
+          await p.locator('#skyStudyStart').click();
+          const paused=await p.evaluate(()=>ChillStudySession.snapshot());
+          mark('Shared timer paused with same id',!paused.running&&paused.phase==='paused'&&paused.id===session.id);
+          await p.locator('#skyStudyStart').click();
+          mark('Resume same session',await p.evaluate(id=>{const s=ChillStudySession.snapshot();return s.running&&s.id===id},session.id));
+          await p.screenshot({path:'qa-output/03-chill-flight-running.png'});
+          await p.locator('#skyClose').click();
+          mark('Iframe removed',await p.locator('#skyFrame iframe').count()===0);
+          mark('Study continues on exit',await p.evaluate(id=>{const s=ChillStudySession.snapshot();return s.running&&s.id===id},session.id));
+          // Deliberately accelerate wall time to test completion, not a real 60-second endurance test.
+          await p.clock.setFixedTime(new Date(Date.now()+65000));
+          await p.waitForFunction(()=>ChillStudySession.snapshot().phase==='completed',{timeout:10000});
+          await p.waitForFunction(id=>{const s=JSON.parse(localStorage.getItem('chill-study-v02')||'{}');return s.history?.filter(x=>x.id===id).length===1},session.id,{timeout:10000});
+          mark('One recorded session after accelerated clock completion',await p.evaluate(({id,initial})=>{const h=JSON.parse(localStorage.getItem('chill-study-v02')||'{}').history||[];return h.filter(x=>x.id===id).length===1&&h.length===initial+1},{id:session.id,initial}));
+          await p.setViewportSize({width:390,height:844});
+          await p.screenshot({path:'qa-output/04-selection-mobile.png',fullPage:true});
+          mark('No horizontal overflow on mobile form',await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+          mark('No uncaught browser exceptions',report.errors.length===0);
+          }catch(e){report.exception=String(e);console.error(e);process.exitCode=1}
+          finally{fs.writeFileSync('qa-output/report.json',JSON.stringify(report,null,2));await b.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          EOF
+          node qa-run.cjs
+      - name: Preserve QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: chill-flight-643rc3-qa
+          path: qa-output/
+          retention-days: 7

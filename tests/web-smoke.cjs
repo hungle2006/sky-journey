@@ -29,7 +29,7 @@ const reports=[];
   }finally{await page.evaluate(()=>window.skyCapture.resume())}
  }
  async function view(page,v){await page.locator('[data-view="'+v+'"]').click();await page.waitForFunction(v=>document.body.dataset.renderedView===v,v,{timeout:90000});}
- let page=await fresh();assert.equal(await page.locator("body").getAttribute("data-fan-groups"),"2");assert.equal(await page.locator("body").getAttribute("data-airport-loaded"),"true");
+ let page=await fresh();assert.equal(await page.locator("body").getAttribute("data-fan-groups"),"2");assert.equal(await page.locator("body").getAttribute("data-airport-loaded"),"true");assert.equal(await page.locator("body").getAttribute("data-surface-count"),"4");
  for(const q of [".75","1","1.5"]){await frameAfter(page,()=>page.locator("#quality").selectOption(q));await shot(page,"quality-"+q)}
  await frameAfter(page,()=>page.locator("#quality").selectOption("1"));await shot(page,"exterior");
  await frameAfter(page,()=>page.locator("#quality").selectOption(".75"));
@@ -45,10 +45,11 @@ const reports=[];
   if(v==="cockpit")assert.equal(await page.locator("body").getAttribute("data-instruments"),"4");
   await page.close();
  }
- page=await fresh();await view(page,"cockpit");await page.locator("#hudToggle").click();assert.equal(await page.locator("#hudToggle").getAttribute("aria-pressed"),"true");await page.locator("#hudToggle").click();
+ page=await fresh();await view(page,"cockpit");await page.locator("#sound").click();assert.equal(await page.locator("#sound").getAttribute("aria-pressed"),"true");await page.locator("#sound").click();assert.equal(await page.locator("#sound").getAttribute("aria-pressed"),"false");await page.locator("#hudToggle").click();assert.equal(await page.locator("#hudToggle").getAttribute("aria-pressed"),"true");await page.locator("#hudToggle").click();
  await page.locator("#rate").selectOption("16");await page.locator("#start").click();
  await page.waitForFunction(()=>parseInt(document.getElementById("percent").textContent)>0);await page.waitForFunction(()=>Number(document.body.dataset.instrumentSpeed)>0);
  await page.locator("#pause").click();const progress=await page.locator("#percent").textContent();await page.waitForTimeout(600);assert.equal(await page.locator("#percent").textContent(),progress);await page.locator("#cancelFlight").click();assert.equal(await page.locator("#percent").textContent(),"0%");
+ await view(page,"aircraft");await page.locator("#start").click();await page.waitForFunction(()=>document.body.dataset.phase==="cruise",{},{timeout:180000});await shot(page,"cruise");await page.locator("#cancelFlight").click();
  await page.locator("#origin").selectOption("CDG");await page.locator("#destination").selectOption("ZRH");await view(page,"aircraft");await page.locator("#start").click();
  await page.waitForFunction(()=>document.body.dataset.phase==="arrival",{},{timeout:180000});assert.equal(await page.locator("body").getAttribute("data-scenery"),"ZRH");assert.equal(await page.locator("body").getAttribute("data-ground"),"true");await shot(page,"arrival");await page.close();
  // Mobile is a separate context so it starts with actual mobile defaults.

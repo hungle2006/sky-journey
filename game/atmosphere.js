@@ -17,14 +17,14 @@ vec4 cloud(vec3 d,float altitude,float scale,float offset){
  if(t<0.||t>1550.)return vec4(0.);
  vec2 uv=(cameraPosition.xz+d.xz*t)*scale+vec2(cloudTime*.0006,cloudTime*.00023)+offset;
  vec3 n=texture2D(densityMap,uv).rgb;
- float threshold=mix(.61,.32,cloudiness);
- float alpha=smoothstep(threshold,threshold+.19,n.r+n.b*.045);
+ float threshold=mix(.57,.29,cloudiness);
+ float alpha=smoothstep(threshold,threshold+.16,n.r+n.b*.065);
  float edge=1.-smoothstep(820.,1550.,t);
  // Sunward density gradient adds shape to the baked clouds without ray marching.
  float neighbor=texture2D(densityMap,uv+sunDir.xz*.012).r;
  float lighting=clamp(.62+(n.r-neighbor)*4.4+(n.g-.5)*.36,0.,1.);
- vec3 shadow=mix(vec3(.025,.04,.085),vec3(.44,.59,.75),daylight);
- vec3 lit=mix(vec3(.13,.19,.32),vec3(1.50,1.48,1.42)*mix(vec3(1.),sunTint,.38),daylight);
+ vec3 shadow=mix(vec3(.025,.04,.085),vec3(.54,.67,.82),daylight);
+ vec3 lit=mix(vec3(.13,.19,.32),vec3(1.72,1.69,1.62)*mix(vec3(1.),sunTint,.38),daylight);
  vec3 color=mix(shadow,lit,lighting)*(1.-wetness*.32);
  return vec4(color,alpha*edge);
 }
@@ -34,13 +34,13 @@ void main(){
  vec3 color=mix(skyHorizon,skyTop,pow(h,.48));color=mix(color,skyBottom,smoothstep(0.,.85,-d.y));
  float s=max(dot(d,sunDir),0.);
  color+=sunTint*daylight*(.25*pow(s,18.)+3.2*pow(s,1400.));
- if(daylight<.15){float star=step(.9987,hash(floor(d*950.)))*smoothstep(.04,.30,d.y);color+=vec3(star*.6);}
+ if(daylight<.15){float star=step(.9987,hash(floor(d*950.)))*smoothstep(.04,.30,d.y);color+=vec3(star*.6);float moon=max(dot(d,normalize(vec3(.25,.65,-.3))),0.);color+=vec3(.58,.70,.91)*(.16*pow(moon,70.)+1.1*pow(moon,6000.));}
  if(volumes>.5){
   // Distant cirrus and two staggered banks; density atlas gives coherent shapes.
   vec4 a=cloud(d,mix(145.,-62.,aboveCloud),.0018,.17);
   vec4 b=cloud(d,mix(94.,-32.,aboveCloud),.0032,.43);
   vec4 c=cloud(d,mix(65.,-14.,aboveCloud),.0044,.71);
-  color=mix(color,a.rgb,a.a*.43);color=mix(color,b.rgb,b.a*.82);color=mix(color,c.rgb,c.a*.70);
+  color=mix(color,a.rgb,a.a*.48);color=mix(color,b.rgb,b.a*.88);color=mix(color,c.rgb,c.a*.80);
  }
  color=mix(color,skyHorizon,wetness*.24);
  gl_FragColor=vec4(color,1.);
@@ -52,7 +52,7 @@ const presets={
  dawn:{top:[.15,.26,.56],horizon:[.98,.57,.34],bottom:[.32,.25,.36],sun:[.95,.18,-.24],tint:[1,.55,.28],day:.68,power:1.7},
  day:{top:[.045,.22,.59],horizon:[.64,.82,.98],bottom:[.25,.48,.72],sun:[.65,.62,-.38],tint:[1,.94,.84],day:1,power:2.7},
  sunset:{top:[.16,.20,.46],horizon:[1,.46,.22],bottom:[.29,.18,.27],sun:[-.93,.15,-.34],tint:[1,.43,.20],day:.61,power:1.6},
- night:{top:[.005,.012,.038],horizon:[.055,.09,.17],bottom:[.022,.035,.07],sun:[.25,.65,-.3],tint:[.48,.62,1],day:.08,power:.15}
+ night:{top:[.009,.019,.050],horizon:[.075,.12,.21],bottom:[.030,.047,.09],sun:[.25,.65,-.3],tint:[.55,.70,1],day:.12,power:.28}
 };
 const weather={clear:{cloud:.42,wet:0,fog:0},cloudy:{cloud:.88,wet:.12,fog:.1},rain:{cloud:.98,wet:.8,fog:.35},fog:{cloud:.75,wet:.4,fog:.8},snow:{cloud:.9,wet:.48,fog:.48}};
 export function createAtmosphere(renderer,scene,sun,hemi){

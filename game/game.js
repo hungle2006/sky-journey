@@ -5,6 +5,7 @@ import {installInstruments} from './instruments.js';
 import {ports,makeRoute,newFlight,startFlight,advance,phaseNames} from './flight.mjs';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
 import {createWorld} from './world.js';
+import {createFlightAudio} from './audio.js';
 const $=id=>document.getElementById(id);
 for(const [code,city,country] of ports)for(const id of ["origin","destination"]){const o=document.createElement("option");o.value=code;o.textContent=code+" · "+city+" / "+country;$(id).append(o)}
 $("destination").value="NRT";
@@ -20,7 +21,7 @@ const hemi=new THREE.HemisphereLight(0xe4f3ff,0x647184,.9);scene.add(hemi);
 const sun=new THREE.DirectionalLight(0xffecd5,2.5);sun.position.set(45,65,-25);scene.add(sun);
 const camera=new THREE.PerspectiveCamera(44,1,.035,3000);
 const loader=new GLTFLoader(),models={};
-const world=createWorld(scene);
+const world=createWorld(scene);const audio=createFlightAudio();
 const atmosphere=createAtmosphere(renderer,scene,sun,hemi);atmosphere.initialize();
 let instruments=null;const wingView=new THREE.Group();scene.add(wingView);wingView.visible=false;
 const interiorLight=new THREE.PointLight(0xffebd5,4,18,2);interiorLight.position.set(-2,2.2,0);scene.add(interiorLight);interiorLight.visible=false;
@@ -125,6 +126,7 @@ $("start").onclick=()=>{if(flight.active||!route())return;startFlight(flight);$(
 $("auto").onclick=()=>{flight.auto=!flight.auto;$("auto").textContent="Tự động: "+(flight.auto?"Bật":"Tắt")};
 $("pause").onclick=()=>{if(!flight.active)return;flight.paused=!flight.paused;$("pause").textContent=flight.paused?"Tiếp tục":"Tạm dừng"};
 $("cancelFlight").onclick=()=>{const auto=flight.auto;flight=newFlight(flight.route);flight.auto=auto;$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;$("pause").textContent="Tạm dừng";updateHUD()};
+$("sound").onclick=async()=>{try{if(audio.enabled)audio.disable();else await audio.enable();$("sound").textContent=audio.enabled?"Âm thanh: Bật":"Âm thanh: Tắt";$("sound").setAttribute("aria-pressed",String(audio.enabled))}catch(e){$("status").textContent="Không hỗ trợ âm thanh";console.warn(e)}};
 $("hudToggle").onclick=()=>{const hidden=document.body.classList.toggle("hud-hidden");$("hudToggle").setAttribute("aria-pressed",String(hidden));$("hudToggle").textContent=hidden?"Hiện HUD":"Ẩn HUD"};
 $("quality").onchange=()=>{const q=Number($("quality").value);document.body.dataset.quality=String(q);renderer.setPixelRatio(Math.min(devicePixelRatio,q));atmosphere.setQuality(q);const box=$("viewport");renderer.setSize(box.clientWidth,box.clientHeight,false)};
 for(const id of ["period","weather"])$(id).onchange=()=>atmosphere.setPreset($("period").value,$("weather").value);
@@ -153,7 +155,7 @@ function frame(now){if(capture)return;frameId=requestAnimationFrame(frame);if(fe
   advance(f,Math.min(.5,realDt)*120*factor,controls);simTime+=dt;
   if(wasActive&&!f.active&&f.phase==="arrival"){const code=f.route.to;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;updateHUD()}
  }
- const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
+ audio.update(f,view);const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
  if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):($("period").value==="night"?2.3:.55);models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,0,0)}

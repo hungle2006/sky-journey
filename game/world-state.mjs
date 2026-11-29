@@ -31,8 +31,9 @@ export const profiles={
 export function terrainHeight(x,z,kind){
  // Runway/apron clearance. The airport spans x +-800, z roughly -25..200.
  const mask=smooth(Math.max((Math.abs(x)-860)/440,(Math.abs(z)-235)/330));
- const wave=Math.sin(x*.004+z*.002)*Math.cos(z*.006)+.45*Math.sin(z*.013-x*.008);
- const ridge=Math.exp(-Math.pow((z+720)/340,2))*Math.exp(-Math.pow((x-100)/1200,2));
- const amp=kind==="alpine"?170:kind==="coast"?100:20;
- return mask*(Math.max(0,wave+.25)*amp*.50+ridge*amp);
+ const wave=Math.sin(x*.0034+z*.0018)*Math.cos(z*.005)+.39*Math.sin(z*.011-x*.007)+.17*Math.sin(x*.027+z*.018);
+ const ridge=(Math.exp(-Math.pow((z+850+120*Math.sin(x*.004))/380,2))*Math.exp(-Math.pow((x-100)/1450,2)));
+ const peaks=.5+.5*Math.sin(x*.008+Math.sin(z*.004)*1.7);
+ const amp=kind==="alpine"?250:kind==="coast"?135:27;
+ return mask*(Math.max(0,wave+.25)*amp*.38+ridge*amp*(.48+.52*peaks));
 }

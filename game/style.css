@@ -31,3 +31,7 @@ body[data-view="cockpit"] .flight,body[data-view="window"] .flight{padding:9px 1
  .flight .metrics{gap:5px;margin-top:5px;padding-top:5px}
  .cameraBar button{padding:5px 7px}
 }
+
+/* Minimal interior HUD, preserve all accessible metrics through the hide/show toggle. */
+@media(min-width:801px){body[data-view="cabin"] .flight,body[data-view="window"] .flight,body[data-view="cockpit"] .flight{max-width:365px;left:auto;right:12px;bottom:12px;padding:8px 11px;background:#101e2bd9;backdrop-filter:none}body[data-view="cabin"] .metrics,body[data-view="window"] .metrics,body[data-view="cockpit"] .metrics{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px;padding-top:5px}body[data-view="cabin"] .flight .position{display:none}body[data-view="cabin"] .flight .route b{font-size:19px}}
+@media(max-width:800px){.flight{background:#101e2bd9}.flight .metrics small{font-size:8px}.flight .metrics b{font-size:12px}}

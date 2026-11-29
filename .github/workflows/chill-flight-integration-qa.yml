@@ -1,4 +1,4 @@
-name: Chill Flight integration QA (preview only)
+name: Chill Flight integration QA (production smoke)
 on:
   push:
     branches: ['qa/chill-flight-643rc3']
@@ -22,7 +22,7 @@ jobs:
           const {chromium}=require('playwright');
           const fs=require('node:fs');
           const assert=require('node:assert/strict');
-          const base='https://a1cea149.chillstudy.pages.dev';
+          const base='https://chillstudy.pages.dev';
           const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
           const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
           (async()=>{
@@ -35,6 +35,10 @@ jobs:
           p.on('response',r=>{if(r.status()>=400)report.failures.push({status:r.status(),url:r.url()})});
           await p.goto(base,{waitUntil:'domcontentloaded',timeout:30000});await p.waitForFunction(()=>!!window.ChillStudySession,{timeout:30000});
           mark('Main timer initialized');
+          const health=await (await p.request.get(base+'/api/health')).json(),auth=await (await p.request.get(base+'/api/auth/status')).json();
+          mark('Production RC7 with D1 and R2 connected',health.version==='6.4.3-rc.7'&&health.database==='connected'&&health.media==='connected');
+          mark('Production Google OAuth configured',auth.configured===true);
+
           mark('No game requests from home',report.requests.length===0);
           await p.goto(base+'/sky-journey/',{waitUntil:'domcontentloaded',timeout:30000});
           await p.locator('#skyOpenStudy').waitFor({state:'visible',timeout:30000});
@@ -147,6 +151,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: release-643rc7-qa
+          name: production-643rc7-qa
           path: qa-output/
           retention-days: 7

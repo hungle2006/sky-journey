@@ -10,8 +10,11 @@ on:
     inputs:
       source_run:
         description: Blender workflow run with validated GLBs (artifact retained)
-        default: '46259854942'
+        default: '46261596969'
         required: true
+concurrency:
+  group: sky-web-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
   actions: read
@@ -26,7 +29,7 @@ jobs:
       - name: Verify source assets match current Blender scripts
         env:
           GH_TOKEN: ${{ github.token }}
-          SOURCE_RUN: ${{ inputs.source_run || '46259854942' }}
+          SOURCE_RUN: ${{ inputs.source_run || '46261596969' }}
         run: |
           set -euo pipefail
           sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" --jq .head_sha)
@@ -37,7 +40,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: ${{ env.ASSET_ARTIFACT }}
-          run-id: ${{ inputs.source_run || '46259854942' }}
+          run-id: ${{ inputs.source_run || '46261596969' }}
           github-token: ${{ github.token }}
           path: output
       - name: Verify Blender outputs and run current web code

@@ -10,7 +10,7 @@ const reports=[];
   const page=await browser.newPage({viewport:{width,height}});page.setDefaultTimeout(90000);
   page.on("pageerror",e=>errors.push(e.message));page.on("console",m=>{if(m.type()==="error")errors.push(m.text())});
   await page.goto("http://127.0.0.1:"+server.address().port+"/?qa=1");
-  await page.waitForSelector("body[data-ready=true]",{timeout:90000});if(width<=800){await page.locator("#panelToggle").click();await page.locator("#adaptive").uncheck();await page.locator("#panelToggle").click()}else await page.locator("#adaptive").uncheck();return page;
+  await page.waitForSelector("body[data-ready=true]",{timeout:90000});if(width<=800){await page.locator("#panelToggle").click();await page.locator("#adaptive").uncheck();await page.locator("#panelToggle").click()}else await page.locator("#adaptive").uncheck();if(width>800){const fits=await page.evaluate(()=>{const r=document.querySelector(".stage").getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight+1&&document.documentElement.scrollHeight<=innerHeight+1});assert(fits,"desktop stage must fit without page scroll")}return page;
  }
  async function frameAfter(page,action){
   const prev=await page.evaluate(()=>Number(document.body.dataset.frame));
@@ -22,8 +22,9 @@ const reports=[];
   const t=Date.now();const d=await page.evaluate(()=>window.skyCapture.freeze());
   try{
    assert.equal(d.renderedView,d.view);assert(Number(d.triangles)>0);
+   if(d.view==="aircraft"){assert(Number(d.aircraftMeshesAfter)<Number(d.aircraftMeshesBefore)*.65,"aircraft batching budget");assert(Number(d.drawCalls)<160,"aircraft draw call budget");}
    await page.screenshot({path:"output/web-"+label+".png",fullPage,timeout:45000});
-   const result={label,view:d.view,quality:d.quality,background:d.backgroundSize,drawCalls:Number(d.drawCalls),triangles:Number(d.triangles),fps:Number(d.fps||0),captureMs:Date.now()-t,adapter:d.adapter,windowMeshes:Number(d.windowSourceMeshes||0),cabinMeshes:Number(d.cabinSourceMeshes||0)};
+   const result={label,view:d.view,quality:d.quality,background:d.backgroundSize,drawCalls:Number(d.drawCalls),triangles:Number(d.triangles),fps:Number(d.fps||0),captureMs:Date.now()-t,adapter:d.adapter,windowMeshes:Number(d.windowSourceMeshes||0),cabinMeshes:Number(d.cabinSourceMeshes||0),aircraftMeshesBefore:Number(d.aircraftMeshesBefore||0),aircraftMeshesAfter:Number(d.aircraftMeshesAfter||0)};
    reports.push(result);console.log("CAPTURE PASS",JSON.stringify(result));
   }finally{await page.evaluate(()=>window.skyCapture.resume())}
  }
@@ -36,6 +37,7 @@ const reports=[];
  await frameAfter(page,()=>page.locator("#period").selectOption("day"));
  for(const w of ["cloudy","rain","fog","snow"]){await frameAfter(page,()=>page.locator("#weather").selectOption(w));await shot(page,w)}
  await page.close();
+ page=await fresh(1366,850);await shot(page,"desktop-wide");await page.close();
  // Fresh contexts isolate view-specific failures instead of accumulating all weather GPU resources.
  for(const v of ["cabin","window","cockpit"]){page=await fresh();await view(page,v);await shot(page,v);
   if(v==="cabin")assert(Number(await page.locator("body").getAttribute("data-cabin-batched"))>=100);

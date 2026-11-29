@@ -4,3 +4,30 @@
 .sceneryLabel{font-size:11px;color:#c0d9df;margin-top:5px}.hud-hidden .sceneryLabel{visibility:hidden}
 body[data-view="cockpit"] .flight,body[data-view="window"] .flight{padding:9px 12px;max-width:430px;left:auto;right:14px}body[data-view="cockpit"] .flight .metrics,body[data-view="window"] .flight .metrics{grid-template-columns:repeat(3,minmax(0,1fr));padding-top:6px;margin-top:5px}body[data-view="cockpit"] .flight .position,body[data-view="window"] .flight .position{display:none}body[data-view="cockpit"] .flight .route b,body[data-view="window"] .flight .route b{font-size:19px}@media(max-width:800px){body[data-view="cockpit"] .flight,body[data-view="window"] .flight{max-width:calc(100% - 20px);right:10px;left:10px}.flight #perf{font-size:9px}}
 .adaptiveLabel{display:flex;align-items:center;gap:8px;font-size:12px;line-height:1.35}.adaptiveLabel input{accent-color:#74c6c9;width:15px;height:15px;flex:none}.cameraBar button{transition:background .16s,border-color .16s}.cameraBar button:focus-visible,.hudToggle:focus-visible{outline:2px solid #9cd9e7;outline-offset:2px}.stage{background:#7597af}.flight{backdrop-filter:blur(8px)}@media(max-width:800px){.flight{backdrop-filter:none}.cameraBar{gap:3px}.cameraBar button{font-size:11px}}
+/* Keep the complete viewport visible even when settings exceed the screen height. */
+@media(min-width:801px){
+ main{height:100dvh;min-height:0;display:flex;flex-direction:column;padding:14px 18px 8px}
+ header{flex:none;margin-bottom:12px}
+ .layout{flex:1;min-height:0;grid-template-columns:clamp(224px,25vw,270px) minmax(0,1fr);gap:12px}
+ aside{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:16px}
+ .stage{min-height:0;height:100%;isolation:isolate}
+ footer{flex:none;padding:8px 0 0;line-height:1.4;font-size:9px}
+ h1{font-size:25px;margin:8px 0 15px}
+ label{margin:9px 0}.rule{margin:16px 0}
+ .flight{padding:12px 16px;bottom:14px;left:14px;right:14px}
+ .flight .metrics{margin-top:8px;padding-top:8px;gap:8px}
+ .route b{font-size:23px}.position{margin-top:5px}
+ .overlay{top:12px;left:12px;padding:9px 12px;max-width:42%}
+ .cameraBar{top:12px;right:12px}.hudToggle{top:62px;right:12px}
+}
+@media(min-width:801px) and (max-width:1100px){
+ .cameraBar button{font-size:10px;padding:5px 7px}
+ .overlay .eyebrow{font-size:9px}.stageTitle{font-size:15px}
+ .flight .metrics{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:800px){
+ .stage{height:clamp(420px,calc(100dvh - 155px),720px)}
+ .flight{padding:8px 10px}
+ .flight .metrics{gap:5px;margin-top:5px;padding-top:5px}
+ .cameraBar button{padding:5px 7px}
+}

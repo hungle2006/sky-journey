@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Install Playwright
         run: |
-          npm install --no-save --ignore-scripts playwright@1.56.1
+          npm install --no-save --ignore-scripts playwright@1.56.1 pngjs@7.0.0
           npx playwright install chromium --with-deps
       - name: Exercise live preview
         run: |
@@ -22,7 +22,7 @@ jobs:
           const {chromium}=require('playwright');
           const fs=require('node:fs');
           const assert=require('node:assert/strict');
-          const base='https://c75eaa90.chillstudy.pages.dev';
+          const base='https://a1cea149.chillstudy.pages.dev';
           const report={target:base,environment:'GitHub ubuntu-24.04 Chromium SwiftShader; no physical-device FPS claim',tests:[],errors:[],console:[],requests:[],failures:[]};
           const mark=(name,condition=true)=>{report.tests.push({name,status:condition?'PASS':'FAIL'});console.log((condition?'PASS ':'FAIL ')+name);assert.ok(condition,name)};
           (async()=>{
@@ -49,7 +49,7 @@ jobs:
           const frame=p.frameLocator('#skyFrame iframe');
           await frame.locator('body[data-rendered-view="window"]').waitFor({timeout:30000});
           mark('Embedded 3D window rendered');
-          mark('Cinematic renderer active',await frame.locator('body').getAttribute('data-cinematic')==='c2');
+          mark('Cinematic renderer active',await frame.locator('body').getAttribute('data-cinematic')==='d1');
           const crypto=require('node:crypto');
           const expected={'cabin':'405bae9a4ee239686c60e474b5938cc6b6bcb74c7b3ababf03ced1716166ca6c','cockpit':'1deb0b036ec38c2f88f3e959aa24fad608879039f2529d11e3e700a0807ac01c'};
           for(const [name,digest] of Object.entries(expected)){
@@ -114,7 +114,26 @@ jobs:
           await mob.locator('#skyOpenStudy').click();
           await mob.waitForFunction(()=>document.querySelector('#skyStudyStart')&&!document.querySelector('#skyStudyStart').disabled,{timeout:90000});
           mark('Mobile viewport actual window 3D rendered',await mob.frameLocator('#skyFrame iframe').locator('body').getAttribute('data-rendered-view')==='window');
-          await mob.screenshot({path:'qa-output/09-mobile-window.png',fullPage:true});
+          await mob.frameLocator('#skyFrame iframe').locator('body[data-pixel-ready="true"]').waitFor({timeout:30000});
+          const cv=mob.frameLocator('#skyFrame iframe').locator('#viewport canvas');
+          const before=Number(await mob.frameLocator('#skyFrame iframe').locator('body').getAttribute('data-frame'));
+          await mob.waitForFunction(()=>!!document.querySelector('#skyFrame iframe'));
+          await mob.waitForTimeout(1500);
+          const png=await cv.screenshot({path:'qa-output/09-mobile-canvas.png',timeout:30000});
+          const {PNG}=require('pngjs'),im=PNG.sync.read(png),bins=new Set();let total=0;
+          for(let y=Math.floor(im.height*.05);y<im.height*.95;y+=3)for(let x=Math.floor(im.width*.05);x<im.width*.95;x+=3){const i=(y*im.width+x)*4;bins.add([im.data[i]>>4,im.data[i+1]>>4,im.data[i+2]>>4].join(','));total++}
+          report.mobileCanvas={width:im.width,height:im.height,distinctQuantizedColors:bins.size,sampledPixels:total};
+          mark('Mobile screenshot has actual nonuniform 3D pixels',im.width>=200&&im.height>=200&&bins.size>=12);
+          const after=Number(await mob.frameLocator('#skyFrame iframe').locator('body').getAttribute('data-frame'));
+          mark('Mobile render loop advances',after>before);
+          await mob.screenshot({path:'qa-output/09-mobile-window.png',fullPage:false});
+          await mob.setViewportSize({width:844,height:390});
+          await mob.waitForTimeout(1800);
+          const rotated=PNG.sync.read(await cv.screenshot({path:'qa-output/10-rotated-canvas.png'}));
+          const rb=new Set();for(let y=5;y<rotated.height-5;y+=5)for(let x=5;x<rotated.width-5;x+=5){const i=(y*rotated.width+x)*4;rb.add([rotated.data[i]>>4,rotated.data[i+1]>>4,rotated.data[i+2]>>4].join(','))}
+          report.rotatedCanvas={width:rotated.width,height:rotated.height,colors:rb.size};
+          mark('Rotated mobile canvas still renders',rb.size>=12);
+          await mob.locator('#skyClose').click();mark('Mobile exit removes iframe',await mob.locator('#skyFrame iframe').count()===0);
           await mob.close();
           mark('No uncaught browser exceptions',report.errors.length===0);
           mark('No HTTP failures',report.failures.length===0);
@@ -128,6 +147,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: cinematic-643rc6-qa
+          name: release-643rc7-qa
           path: qa-output/
           retention-days: 7

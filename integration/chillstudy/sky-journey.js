@@ -4,6 +4,43 @@
   const $ = id => document.getElementById(id);
   const host = $('skyFrame'), panel = $('skyjourney');
   if (!host || !panel) return;
+  const film = $('skyFilm'), filmVideo = $('skyFilmVideo'), filmStatus = $('skyFilmStatus');
+  const filmButtons = Array.from(film.querySelectorAll('[data-film]'));
+  const clips = {
+    cruise: {title:'Trên tầng mây', description:'Cảnh ngoại thất và ghế cửa sổ dựng bằng Blender.'},
+    takeoff: {title:'Cất cánh trong game', description:'Ghi từ góc nhìn ngoại thất trong chuyến bay 3D.'}
+  };
+  function playFilm(key) {
+    const clip = clips[key];
+    for (const button of filmButtons) button.setAttribute('aria-pressed', String(button.dataset.film === key));
+    filmStatus.textContent = clip.description;
+    filmVideo.setAttribute('aria-label', clip.title);
+    filmVideo.poster = key === 'cruise' ? '/sky-journey/films/647rc2/cover.webp' : '';
+    filmVideo.defaultMuted = filmVideo.muted = true;
+    filmVideo.src = '/sky-journey/films/647rc2/' + key + '.mp4';
+    filmVideo.play().catch(() => {}); // Native controls also allow playback when autoplay is blocked.
+  }
+  function releaseFilm() {
+    filmVideo.pause();
+    if (filmVideo.hasAttribute('src')) {
+      filmVideo.removeAttribute('src');
+      filmVideo.load();
+    }
+  }
+  function closeFilm() {
+    releaseFilm();
+    if (film.open) film.close();
+  }
+  $('skyOpenFilm').addEventListener('click', () => { film.showModal(); playFilm('cruise'); });
+  $('skyFilmClose').addEventListener('click', closeFilm);
+  film.addEventListener('close', releaseFilm);
+  for (const button of filmButtons) button.addEventListener('click', () => playFilm(button.dataset.film));
+  filmVideo.addEventListener('error', () => {
+    if (film.open && filmVideo.hasAttribute('src')) filmStatus.textContent = 'Chưa tải được đoạn phim. Hãy chọn lại để thử lần nữa.';
+  });
+  filmVideo.addEventListener('volumechange', () => {
+    if (film.open && !filmVideo.paused && !filmVideo.muted && filmVideo.volume > 0) globalThis.ChillStudyAudio?.stop();
+  });
   const model = globalThis.ChillSkyStudyModel, channel = 'chill-sky-451-b';
   const read = () => globalThis.ChillStudySession?.snapshot();
   let frame = null, timeout = 0, active = false, kind = null, ready = false;
@@ -43,6 +80,7 @@
     $('skyError').hidden = true;
   }
   function close() {
+    closeFilm();
     removeFrame();
     panel.classList.remove('sky-playing', 'sky-immersive'); panel.removeAttribute('data-mode');
     // Keep the shared study session alive when leaving the flight.
@@ -61,6 +99,7 @@
     const c = currentConfig();
     if (!model.validConfig(c)) { error('Chọn hai sân bay khác nhau và thời lượng từ 1 đến 180 phút.'); return; }
     if (mode === 'study' && model.classify(read()) === 'blocked') { error('Bạn đang có phiên nghỉ hoặc bấm giờ. Hãy hoàn tất phiên đó trong Góc học trước.'); return; }
+    closeFilm();
     journeyStage=''; kind = mode; panel.dataset.mode=mode; $('skyImmersive').hidden=mode!=='study'; config = c; ready = false; attachedId = null; finished = false; lastPayload = ''; requestId++;
     globalThis.ChillStudyAudio?.stop(); window.dispatchEvent(new CustomEvent('chill:studio-audio'));
     $('skyLaunch').hidden = true; host.hidden = false; $('skyControls').hidden = false;
@@ -169,7 +208,7 @@
   $('skyFullscreen').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else if (panel.requestFullscreen) await panel.requestFullscreen(); else throw Error(); } catch { error('Trình duyệt không hỗ trợ toàn màn hình.'); } });
   window.addEventListener('resize', fit); document.addEventListener('fullscreenchange', () => requestAnimationFrame(fit));
   window.addEventListener('pagehide', close);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) send('mute'); else paint(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) { filmVideo.pause(); send('mute'); } else paint(); });
   setInterval(paint, 500); updateLaunch(); setState('ready');
   globalThis.ChillSkyJourney = Object.freeze({setActive(value) { active = !!value; if (!active) close(); }});
 })();

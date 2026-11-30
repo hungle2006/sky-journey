@@ -5,7 +5,9 @@ const stages = [
   // Progress, altitude (m), indicated speed (km/h), pitch (radians).
   [0, 0, 0, 0], [.04, 0, 55, 0], [.066, 0, 210, 0], [.076, 0, 246, .035], [.088, 61, 270, .110], [.10, 420, 295, .081],
   [.24, 10500, 830, .018], [.72, 10500, 830, 0],
-  [.88, 2100, 410, -.055], [.97, 0, 220, .045], [1, 0, 0, 0]
+  [.88, 2100, 410, -.055], [.94, 225, 283, -.020], [.955, 82, 255, -.008],
+  [.962, 25, 243, .013], [.970, 0, 220, .050], [.978, 0, 185, 0],
+  [.991, 0, 60, 0], [1, 0, 0, 0]
 ];
 export function journeyAt(progress, distance) {
   const p = clamp(progress);
@@ -29,12 +31,17 @@ export function journeyAt(progress, distance) {
     yaw:Math.PI*.47*smooth((p-.026)/.004)*(1-turn)
   }:undefined;
   const takeoffVisual=p>=.04&&p<.10? -430+850*((p-.04)/.06)**1.42 : undefined;
+  const touchdown = .97;
+  const rollout = clamp((p - touchdown) / (1 - touchdown));
+  const landingVisual = p < .88 ? undefined :
+    p < touchdown ? mix(-1530, -540, (p - .88) / (touchdown - .88)) :
+    -540 + 900 * (1 - (1 - rollout) ** 1.8);
   return {
-    phase,taxiVisual,takeoffVisual,
-    stage:p>0&&p<.018?'gate':p<.031&&p>=.018?'pushback':p>=.955&&p<.982?'landing':p>=.076&&p<.088?'rotate':phase,
+    phase,taxiVisual,takeoffVisual,landingVisual,
+    stage:p>0&&p<.018?'gate':p<.031&&p>=.018?'pushback':p>=touchdown&&p<.996?'landing':p>=.962&&p<touchdown?'flare':p>=.076&&p<.088?'rotate':phase,
     apronOffset:p<.018 ? 0 : p<.031 ? -38*smooth((p-.018)/.013) : p<.04 ? mix(-38,220,smooth((p-.031)/.009)) : undefined,
     travel, altitude:mix(a[1], b[1], t), velocity:mix(a[2], b[2], t), pitch:mix(a[3], b[3], t),
     bank:.035 * Math.sin(p * 38) * smooth((p - .10) / .05) * (1 - smooth((p - .87) / .08)),
-    sunset:smooth((p - .57) / .36), rollout:phase === 'arrival' ? smooth((p - .97) / .03) : undefined
+    sunset:smooth((p - .57) / .36), rollout:phase === 'arrival' ? rollout : undefined
   };
 }

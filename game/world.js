@@ -54,7 +54,8 @@ function landscape(code){
 export function createWorld(scene){
  const root=new THREE.Group(),airportRoot=new THREE.Group(),scenery=new THREE.Group();root.add(scenery,airportRoot);scene.add(root);
  const fog=new THREE.Fog(0xb2c9dc,180,2100);scene.fog=fog;
- let code=null,land=null,airport=null,visual=null;
+ let code=null,land=null,visual=null,lightLevel=-1;
+ const lightMaterials=new Set();
  const gear=new THREE.Group(),wheels=[];
  const shadowCanvas=document.createElement("canvas");shadowCanvas.width=shadowCanvas.height=128;const sc=shadowCanvas.getContext("2d");const gradient=sc.createRadialGradient(64,64,4,64,64,63);gradient.addColorStop(0,"rgba(0,0,0,.47)");gradient.addColorStop(.45,"rgba(0,0,0,.27)");gradient.addColorStop(1,"rgba(0,0,0,0)");sc.fillStyle=gradient;sc.fillRect(0,0,128,128);
  sc.save();sc.translate(64,64);sc.filter="blur(3px)";sc.fillStyle="rgba(0,0,0,.35)";sc.beginPath();sc.moveTo(48,0);sc.quadraticCurveTo(50,-4,37,-5);sc.lineTo(8,-5);sc.lineTo(-15,-41);sc.lineTo(-24,-41);sc.lineTo(-10,-5);sc.lineTo(-38,-5);sc.lineTo(-46,-17);sc.lineTo(-50,-17);sc.lineTo(-45,0);sc.lineTo(-50,17);sc.lineTo(-46,17);sc.lineTo(-38,5);sc.lineTo(-10,5);sc.lineTo(-24,41);sc.lineTo(-15,41);sc.lineTo(8,5);sc.lineTo(37,5);sc.quadraticCurveTo(50,4,48,0);sc.fill();sc.restore();
@@ -69,19 +70,34 @@ export function createWorld(scene){
   }
  }
  scene.add(gear);
- function setAirport(model){airport=model;batch(model);airportRoot.add(model);document.body.dataset.airportLoaded="true"}
+ function setAirport(model){
+  batch(model);
+  model.traverse(o=>{
+   const mat=o.material;
+   if(mat?.name.startsWith("Airfield light -"))lightMaterials.add(mat);
+   if(mat?.name==="Runway asphalt"&&mat.map)mat.map.anisotropy=4;
+  });
+  airportRoot.add(model);
+  document.body.dataset.airportLoaded="true";
+  document.body.dataset.airfieldLightGroups=String(lightMaterials.size);
+ }
  function change(codeNext){if(code===codeNext)return;code=codeNext;if(land){scenery.remove(land);land.traverse(o=>{if(o.isMesh){o.geometry.dispose();if(o.material.map)o.material.map.dispose();o.material.dispose()}})}land=landscape(code);scenery.add(land)}
- return {setAirport,update(f,dt,view){
+ return {setAirport,update(f,dt,view,lighting=0){
+  if(Math.abs(lighting-lightLevel)>.015){
+   lightLevel=lighting;
+   for(const material of lightMaterials)material.emissiveIntensity=THREE.MathUtils.lerp(.12,3.4,lighting);
+   document.body.dataset.airfieldLighting=lighting.toFixed(2);
+  }
   const st=sceneryState(f);change(st.code);
-  if(!visual||visual.code!==st.code||f.phase==="gate"||f.phase==="arrival"){visual={...st}}
+  if(!visual||visual.code!==st.code||f.phase==="gate"||(f.phase==="arrival"&&!Number.isFinite(f.landingVisual))){visual={...st}}
   else{const k=1-Math.exp(-dt*6);visual.x=THREE.MathUtils.lerp(visual.x,st.x,k);visual.z=THREE.MathUtils.lerp(visual.z,st.z,k);visual.yaw=THREE.MathUtils.lerp(visual.yaw,st.yaw,k);visual.groundY=THREE.MathUtils.lerp(visual.groundY,st.groundY,k);visual.gear=THREE.MathUtils.lerp(visual.gear,st.gear,k)}
   root.rotation.y=visual.yaw;
   root.position.set(-visual.x*Math.cos(visual.yaw)-visual.z*Math.sin(visual.yaw),visual.groundY,visual.x*Math.sin(visual.yaw)-visual.z*Math.cos(visual.yaw));root.visible=st.groundVisible;
-  airportRoot.visible=st.groundVisible&&Math.abs(visual.x)<1300;
+  airportRoot.visible=st.groundVisible&&Math.abs(visual.x)<1650;
   if(land&&land.userData.detail){for(const m of land.userData.detail){m.userData.fullCount??=m.count;m.count=view==="aircraft"?m.userData.fullCount:Math.ceil(m.userData.fullCount*.45)}}
   gear.visible=view==="aircraft"&&visual.gear>.04;for(const pivot of gear.children){const fold=(1-visual.gear)*Math.PI*.48;pivot.rotation.x=pivot.userData.fold*fold;pivot.rotation.z=pivot.userData.fold?0:fold}gear.rotation.x=f.bank;gear.rotation.z=f.pitch;
   shadow.visible=st.groundVisible&&view==="aircraft"&&f.altitude<180;shadow.position.set(0,visual.groundY+.065,0);shadow.material.opacity=Math.max(0,1-f.altitude/180);shadow.scale.setScalar(1+Math.min(1,f.altitude/180)*.45);
-  if(!f.paused&&f.active)for(const wheel of wheels)wheel.rotation.z+=dt*f.velocity*.04;
+  if(!f.paused&&f.active&&f.altitude<.5)for(const wheel of wheels)wheel.rotation.z+=dt*f.velocity*.04;
   document.body.dataset.groundTrack=[st.x,st.z].map(Math.round).join(",");document.body.dataset.scenery=st.code;document.body.dataset.ground=String(st.groundVisible);document.body.dataset.gear=visual.gear.toFixed(2);
   return {label:st.groundVisible?(profiles[st.code]||profiles.DAD).label:"Trên tầng mây",clouds:st.cloudVisible};
  }};

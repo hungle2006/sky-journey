@@ -179,7 +179,7 @@ function syncViewport(){const box=$("viewport"),w=box.clientWidth,h=box.clientHe
 const viewportObserver=new ResizeObserver(syncViewport);viewportObserver.observe($("viewport"));syncViewport();
 route();updateHUD();$("quality").value=small.matches||software?".75":"1";$("quality").onchange();
 globalThis.skyBootStage?.("models");
-try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb?v=runway-647rc1").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.assetsReady="true";globalThis.skyBootStage?.("render")}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
+try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb?v=airfield-648rc1").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.assetsReady="true";globalThis.skyBootStage?.("render")}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
 let last=performance.now();let perfClock=0,perfFrames=0,slowWindows=0;
 let capture=false,frameId=0,fence=null;
 // Diagnostic captures preserve the last real frame and drain outstanding GPU work.
@@ -196,12 +196,12 @@ function frame(now){if(disposed||capture||document.hidden)return;frameId=request
   if(wasActive&&!f.active&&f.phase==="arrival"){const code=f.route.to;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;updateHUD()}
  }
  if(chillStudyMode)skyUpdateJourney(Math.min(.8,realDt));
- audio.update(f,view,$("weather").value);const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
+ audio.update(f,view,$("weather").value);const environment=world.update(f,dt,view,atmosphere.airfieldLighting());atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
  const flex=THREE.MathUtils.clamp(f.altitude/900,0,1)*(.57+.08*Math.sin(simTime*1.1+(chillStudyMode?chillPosition*38:0)));
  for(const mesh of flexMeshes)mesh.morphTargetInfluences[0]=flex;
  document.body.dataset.wingFlex=flex.toFixed(3);
- if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):($("period").value==="night"?2.3:.55);models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
+ if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"||f.stage==="landing"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):THREE.MathUtils.lerp(.55,2.3,atmosphere.airfieldLighting());models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=f.phase==="cruise"?39:44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,f.phase==="cruise"?1.8:0,0)}
  else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);target.set(5.5,1.42,0)}
  else if(view==="window-close"){camera.fov=camera.aspect<.82?62:45;camera.position.set(-3.02,1.25,-1.56);target.set(-3.02,1.18,-3.6)}

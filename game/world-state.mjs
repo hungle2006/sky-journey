@@ -15,9 +15,14 @@ export function sceneryState(f){
  else if(f.phase==="arrival")x=500+(f.rollout??0)*260;
  if(f.taxiVisual)x=f.taxiVisual.x;
  if(Number.isFinite(f.takeoffVisual))x=f.takeoffVisual;
+ if(Number.isFinite(f.landingVisual))x=f.landingVisual;
  const z=f.taxiVisual?.z??0,yaw=f.taxiVisual?.yaw??0;
  // The ground lowers as altitude grows, then disappears beyond scenery LOD.
- const groundY=-4.18-altitude*.065;
+ // Keep the pivoted main wheel at pavement level at touchdown.
+ const mainWheelContact = Number.isFinite(f.landingVisual) && altitude < 200
+   ? -4.18*Math.cos(f.pitch)-1.50*Math.sin(f.pitch)
+   : -4.18;
+ const groundY=mainWheelContact-altitude*.065;
  const groundVisible=altitude<3800&&f.phase!=="cruise";
  const cloudVisible=altitude>1100;
  const gear=f.phase==="gate"||f.phase==="taxi"||f.phase==="arrival"?1:f.phase==="takeoff"||f.phase==="climb"?1-smooth((altitude-80)/420):f.phase==="approach"?smooth(1-altitude/1300):0;

@@ -105,5 +105,8 @@ export function createAtmosphere(renderer,scene,sun,hemi){
   const mix=(x,y)=>THREE.MathUtils.lerp(x,y,t);
   journeyLight=Object.fromEntries(Object.keys(a).map(k=>[k,Array.isArray(a[k])?a[k].map((v,i)=>mix(v,b[k][i])):mix(a[k],b[k])]));
   apply();
+ },airfieldLighting(){
+  const daylight=uniforms.daylight.value;
+  return Math.max(1-THREE.MathUtils.smoothstep(daylight,.16,.83),weather[condition].fog*.72,weather[condition].wet*.36);
  },renderBackground,setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){const now=v>1100;const target=THREE.MathUtils.smoothstep(v,850,2400);if(Math.abs(uniforms.aboveCloud.value-target)>.02){uniforms.aboveCloud.value=target;backgroundDirty=true}if(now!==high){high=now;apply()}},update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
 }

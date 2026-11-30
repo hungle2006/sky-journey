@@ -41,3 +41,12 @@ body[data-view="cockpit"] .flight,body[data-view="window"] .flight{padding:9px 1
 body[data-view="window"] .flight,body[data-view="cockpit"] .flight{background:#101e2bd2}
 body[data-view="aircraft"] .flight{background:#101e2be0}
 @media(min-width:801px){.flight{max-width:900px}.cameraBar button{font-weight:550}.stageTitle{font-size:17px}}
+
+/* Only the explicitly selected Chill Flight mode hides simulator controls. */
+body.sky-study-mode main{padding:0;max-width:none;height:100dvh;display:flex;flex-direction:column;gap:0}body.sky-study-mode header{flex:none;padding:8px 12px;min-height:46px;gap:8px}body.sky-study-mode .layout{display:block;flex:1;min-height:0;height:auto;position:relative}body.sky-study-mode aside,body.sky-study-mode .cameraBar,body.sky-study-mode .overlay,body.sky-study-mode .flight,body.sky-study-mode footer,body.sky-study-mode #hudToggle{display:none!important}body.sky-study-mode .stage{height:100%;min-height:0;width:100%;border:0;border-radius:0}body.sky-study-mode #viewport{height:100%;min-height:0;width:100%}body.sky-study-mode #sound{min-height:36px;white-space:nowrap}body.sky-study-mode .brand small{display:none}@media(max-width:600px){body.sky-study-mode header{font-size:11px}body.sky-study-mode .brand{font-size:11px}body.sky-study-mode .pill{font-size:10px}}
+
+/* Cinematic cabin: calmer study-only chrome, canvas retains its aspect. */
+body.sky-study-mode header{background:#10212b;border-bottom:1px solid #233942;padding:5px 12px;min-height:40px}body.sky-study-mode .brand{font-size:12px;letter-spacing:.12em}body.sky-study-mode .brand .logo{width:30px;height:30px;font-size:15px}body.sky-study-mode #status{font-size:11px}body.sky-study-mode #sound{min-height:32px;font-size:12px}
+
+/* D1: give the study canvas a definite size at every mobile viewport, including resize. */
+html:has(body.sky-study-mode),body.sky-study-mode{height:100%;overflow:hidden}body.sky-study-mode main{height:100%;min-height:0;max-height:100%;overflow:hidden}body.sky-study-mode header{margin:0;flex:0 0 auto}body.sky-study-mode .layout{display:grid;grid-template: minmax(0,1fr) / minmax(0,1fr);flex:1 1 0;min-height:0;height:auto;overflow:hidden}body.sky-study-mode .stage{position:relative;height:100%;min-height:0;max-height:100%;isolation:isolate}body.sky-study-mode #viewport{position:absolute;inset:0;width:100%;height:100%}body.sky-study-mode #viewport canvas{position:absolute;inset:0;display:block;width:100%;height:100%}

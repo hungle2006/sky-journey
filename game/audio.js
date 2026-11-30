@@ -11,5 +11,5 @@ export function createFlightAudio(){
  }
  function disable(){enabled=false;if(ctx)master.gain.setTargetAtTime(0,ctx.currentTime,.15)}
  function update(f,view){if(!ctx||!enabled)return;const t=ctx.currentTime,inside=view!=="aircraft",power=f.active&&!f.paused?f.throttle:.12;noiseGain.gain.setTargetAtTime(.045+power*.12,t,.2);toneGain.gain.setTargetAtTime(.014+power*.045,t,.2);osc.frequency.setTargetAtTime(42+power*55,t,.22);windFilter.frequency.setTargetAtTime(inside?260+power*190:650+power*750,t,.2);master.gain.setTargetAtTime(f.paused?0:.45,t,.2)}
- return {enable,disable,update,get enabled(){return enabled}};
+ return {dispose(){enabled=false;if(ctx){void ctx.close();ctx=null}},enable,disable,update,get enabled(){return enabled}};
 }

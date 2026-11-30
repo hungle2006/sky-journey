@@ -1,0 +1,81 @@
+/* Quiet Aviation. Scoped to this task; shared navigation keeps its own tokens. */
+#skyjourney {--sky-navy:#203d49;--sky-teal:#45636b;--sky-cream:#f5f1e7;--sky-sage:#819687;padding:0;border:0;background:none;box-shadow:none;min-width:0}
+#skyjourney .sky-lounge{display:block;border:1px solid #d9dfd4;border-radius:24px;padding:22px 28px 26px;background:#faf8f2;color:var(--sky-navy);box-shadow:0 16px 50px #203d4909;overflow:hidden}
+#skyjourney .sky-lounge-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px;border-bottom:1px solid #203d491a;padding-bottom:15px}
+#skyjourney .sky-kicker{font-size:12px;color:var(--sky-teal);letter-spacing:.04em;font-weight:600;margin:0}
+#skyjourney .sky-lounge-tag{font-size:11px;color:#526c61;display:flex;align-items:center;gap:7px}
+#skyjourney .sky-lounge-tag:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--sky-sage)}
+#skyjourney .sky-lounge-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:clamp(24px,4vw,62px);align-items:stretch}
+#skyjourney .sky-copy{max-width:none;align-self:center;width:100%;min-width:0}
+#skyjourney .sky-copy h2{font-size:clamp(28px,3vw,42px);font-weight:400;line-height:1.2;letter-spacing:-.035em;color:var(--sky-navy);margin:0 0 12px}
+#skyjourney #skyModeDescription{color:#52666b;font-size:13px;line-height:1.7;max-width:43ch;margin:0;min-height:44px}
+#skyjourney .sky-mode{display:grid;grid-template-columns:1fr 1fr;padding:4px;margin:20px 0 16px;background:#e8ede5;border:1px solid #dce2d8;border-radius:13px;gap:4px}
+#skyjourney .sky-mode button{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:4px;min-height:58px;min-width:0;border:0;border-radius:9px;padding:10px 12px;background:transparent;white-space:normal;text-align:left;color:#53676b;font-size:13px}
+#skyjourney .sky-mode button strong{font:inherit;font-weight:600}#skyjourney .sky-mode button small{font-size:10px;line-height:1.3;font-weight:400;color:inherit}
+#skyjourney .sky-mode button[aria-pressed=true]{color:#fff9ed;background:var(--sky-navy);box-shadow:0 3px 9px #203d4922}
+#skyjourney .sky-ticket{display:grid;grid-template-columns:1fr 44px 1fr;align-items:center;gap:12px;border:1px solid #cfd9d1;background:#f0f2e9;border-radius:14px;padding:14px 17px;margin:0 0 15px;overflow:visible;box-sizing:border-box;width:100%;max-width:none}
+#skyjourney .sky-ticket:before,#skyjourney .sky-ticket:after{display:none}
+#skyjourney .sky-ticket label{display:flex;flex-direction:column;gap:4px;min-width:0;color:#52666b;font-size:10px;margin:0}
+#skyjourney .sky-ticket label:last-child{text-align:right}
+#skyjourney .sky-ticket strong{font-family:inherit;font-size:27px;line-height:1.15;letter-spacing:.03em;font-weight:600;color:var(--sky-navy)}
+#skyjourney .sky-ticket select{font-family:inherit;max-width:100%;width:100%;padding:0 17px 0 0;min-height:27px;border:0;background-color:transparent;color:var(--sky-navy);font-size:12px;box-shadow:none}
+#skyjourney .sky-ticket label:last-child select{text-align:right}
+#skyjourney #skySwap{border:1px solid #ccd6cc;background:#faf8f2;color:var(--sky-teal);border-radius:50%;width:44px;height:44px;min-height:44px;padding:0;font-size:23px}
+#skyjourney .sky-quick{display:grid;grid-template-columns:minmax(95px,.7fr) minmax(0,1.3fr);gap:12px;margin-bottom:17px}
+#skyjourney .sky-quick label,#skyjourney .sky-form label{display:flex;flex-direction:column;gap:6px;font-size:11px;min-width:0;color:#52666b}
+#skyjourney .sky-quick select,#skyjourney .sky-minute-field,#skyjourney .sky-form select{width:100%;box-sizing:border-box;min-height:42px;border:1px solid #d2dcd1;background:#fffdf7;color:var(--sky-navy);border-radius:9px;font-family:inherit;font-size:12px;padding:8px 11px}
+#skyjourney .sky-minute-field{display:flex;align-items:center;gap:6px;padding:0 11px}
+#skyjourney #skyMinutes{width:100%;min-width:0;min-height:40px;border:0;box-shadow:none;padding:0;background:transparent;color:var(--sky-navy);font:inherit;font-size:15px}
+#skyjourney .sky-minute-field>span{font-size:11px;color:#52666b}
+#skyjourney .sky-launch-actions{display:block;width:100%}
+#skyjourney .sky-start{display:flex;align-items:center;justify-content:space-between;width:100%;min-height:59px;gap:12px;padding:11px 15px;border:1px solid #203d49;border-radius:12px;background:var(--sky-navy);color:#faf4e8;font-size:16px;font-weight:600;box-shadow:0 7px 16px #203d4917;text-align:left;transition:background .18s,transform .18s}
+#skyjourney .sky-start>span:nth-child(2){flex:1}#skyjourney .sky-start small{font-size:11px;font-weight:400;padding:0;border:0;display:block;margin-top:3px;color:#ecdfc6}
+#skyjourney .sky-start-icon{width:32px;height:32px;border:1px solid #ffffff40;display:grid;place-items:center;border-radius:50%;font-size:19px}
+#skyjourney .sky-start:hover{background:#315463;transform:translateY(-1px);filter:none}
+#skyjourney .sky-launch-note{color:#52666b;font-size:10px!important;line-height:1.5;text-align:left;margin:10px 0 0!important;max-width:none}
+#skyjourney .sky-visual-column{display:flex;flex-direction:column;gap:14px;min-width:0;max-width:none;align-self:stretch;width:100%;justify-content:stretch}
+#skyjourney .sky-visual-column:before{display:none}
+#skyjourney .sky-art{display:block;position:relative;isolation:isolate;width:100%;height:auto;min-height:280px;flex:1;aspect-ratio:1.15;max-width:none;margin:0;border:1px solid #526c7040;border-radius:17px;background:#203d49;overflow:hidden;box-shadow:none;box-sizing:border-box}
+#skyjourney .sky-art:before,#skyjourney .sky-art:after{display:none}
+#skyjourney .sky-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 47%;display:block}
+#skyjourney .sky-art figcaption{position:absolute;bottom:0;left:0;right:0;padding:32px 18px 16px;background:linear-gradient(transparent,#102b39e8);color:#faf8f2;display:flex;justify-content:space-between;gap:10px;align-items:end;font-size:13px}
+#skyjourney .sky-art figcaption small{font-size:9px;color:#e1e8e5}
+#skyjourney .sky-settings{position:static;display:block;width:100%;box-sizing:border-box;padding:0 14px;margin:0;border:1px solid #d5ddd1;border-radius:11px;background:#f0f2e9;color:var(--sky-navy)}
+#skyjourney .sky-settings summary{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:9px 0;color:var(--sky-navy);font-size:12px;cursor:pointer;list-style:none}
+#skyjourney .sky-settings summary:after{display:none}#skyjourney .sky-settings summary::-webkit-details-marker{display:none}
+#skyjourney .sky-settings[open] summary>span{transform:rotate(45deg)}
+#skyjourney .sky-settings .sky-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 12px}#skyjourney .sky-settings .sky-note{font-size:10px;line-height:1.6;color:#52666b;margin:0 0 13px}
+#skyjourney :is(button,select,input,summary,a):focus-visible{outline:2px solid #45636b;outline-offset:3px}
+#skyjourney [hidden]{display:none!important}
+#skyjourney .sky-controls{background:#203d49;color:#f5f1e7;border-radius:14px 14px 0 0;padding:10px 14px;gap:10px;flex-wrap:wrap}
+#skyjourney .sky-controls button{min-height:40px;background:#ffffff12;color:#f5f1e7;border-color:#ffffff40;font-size:12px}
+#skyjourney .sky-controls>div{display:flex;gap:7px;flex-wrap:wrap}
+#skyjourney .sky-study-bar{border-radius:0;border-color:#d5ddd1;background:#faf8f2;gap:12px;padding:10px 14px;min-width:0}
+#skyjourney .sky-frame{border-radius:0 0 14px 14px;overflow:hidden;height:var(--sky-available,65vh);background:#203d49}
+#skyjourney .sky-frame iframe{display:block;width:100%;height:100%;border:0}
+#skyjourney[data-state=loading] .sky-frame,#skyjourney[data-state=starting] .sky-frame{position:absolute;left:0;top:0;opacity:0;pointer-events:none;width:100%;height:500px}
+#skyjourney[data-state=loading],#skyjourney[data-state=starting]{position:relative}
+#skyjourney .sky-fallback{min-height:220px;padding:35px;background:#eef1e8;border:1px solid #d2dcd1;border-radius:0 0 14px 14px;color:var(--sky-navy);display:flex;flex-direction:column;justify-content:center;gap:14px}
+#skyjourney .sky-fallback p{font-family:inherit;font-size:22px;margin:0}#skyjourney .sky-fallback>span{max-width:60ch;font-size:13px;line-height:1.7}
+#skyjourney .sky-fallback>div{display:flex;flex-wrap:wrap;align-items:center;gap:18px}
+#skyjourney .sky-fallback button{background:#203d49;color:#faf8f2;min-height:44px}
+#skyjourney .sky-focus-link{font-size:13px;color:#203d49;text-decoration:underline}
+#skyjourney #skyError{margin:12px 0;color:#974522;font-size:13px;line-height:1.6}
+#skyjourney.sky-immersive .sky-study-bar .sky-flight-info,#skyjourney.sky-immersive .sky-study-bar>div:last-child{display:none}#skyjourney.sky-immersive .sky-controls #skyStatus{display:none}
+@media(min-width:1000px) and (max-height:800px){#skyjourney .sky-lounge{padding:17px 24px 20px}#skyjourney .sky-lounge-heading{margin-bottom:16px;padding-bottom:12px}#skyjourney .sky-copy h2{font-size:33px;margin-bottom:9px}#skyjourney .sky-mode{margin:13px 0 12px}#skyjourney .sky-mode button{min-height:52px}#skyjourney .sky-ticket{padding:11px 15px;margin-bottom:12px}#skyjourney .sky-quick{margin-bottom:13px}#skyjourney .sky-art{min-height:250px}}
+@media(max-width:800px){#skyjourney .sky-lounge{padding:18px;border-radius:18px}#skyjourney .sky-lounge-grid{grid-template-columns:minmax(0,1fr);gap:16px}#skyjourney .sky-lounge-heading{margin-bottom:15px}#skyjourney .sky-lounge-tag{display:none}#skyjourney .sky-copy{display:contents}#skyjourney .sky-copy h2{grid-row:1;font-size:29px;margin:0}#skyjourney #skyModeDescription{grid-row:2;font-size:12px;min-height:0;margin-top:-5px}#skyjourney .sky-visual-column{display:contents}#skyjourney .sky-art{grid-row:3;aspect-ratio:1.9;min-height:150px;max-height:210px;border-radius:12px}#skyjourney .sky-art img{object-position:50% 47%}#skyjourney .sky-art figcaption{font-size:11px;padding:28px 12px 10px}#skyjourney .sky-art figcaption small{font-size:8px}#skyjourney .sky-mode{grid-row:4;margin:0}#skyjourney .sky-ticket{grid-row:5;margin:0;padding:12px 14px}#skyjourney .sky-quick{grid-row:6;margin:0}#skyjourney .sky-launch-actions{grid-row:7}#skyjourney .sky-launch-note{grid-row:8;margin:0!important}#skyjourney .sky-settings{grid-row:9}#skyjourney .sky-mode button{min-height:54px;font-size:12px;padding:8px 10px}#skyjourney .sky-controls{padding:9px}#skyjourney .sky-controls>span{font-size:12px}#skyjourney .sky-study-bar{flex-wrap:wrap}#skyjourney .sky-flight-info{flex-basis:100%;min-width:0}#skyjourney .sky-study-bar button{min-height:42px;font-size:11px}#skyjourney .sky-fallback{padding:24px 18px}}
+@media(max-width:370px){#skyjourney .sky-lounge{padding:14px}#skyjourney .sky-lounge-grid{gap:13px}#skyjourney .sky-copy h2{font-size:26px}#skyjourney .sky-quick{grid-template-columns:minmax(75px,.65fr) minmax(0,1.35fr);gap:9px}#skyjourney .sky-art figcaption small{display:none}#skyjourney .sky-ticket{gap:8px}#skyjourney .sky-mode button small{font-size:9px}#skyjourney .sky-settings .sky-form{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){#skyjourney *{transition:none!important;scroll-behavior:auto}}
+/* The retained poster is a game screenshot: crop out its surrounding app chrome. */
+#skyjourney .sky-art{background:#819db4 url('/sky-journey/cover.png') 63.64% 94.12% / 257.14% auto no-repeat}
+#skyjourney .sky-art img{visibility:hidden}
+@media(max-width:800px){#skyjourney .sky-lounge-grid{gap:10px}#skyjourney .sky-lounge{padding:14px}#skyjourney .sky-copy h2{font-size:26px}#skyjourney .sky-art{min-height:130px;aspect-ratio:2.2;background-size:235% auto;background-position:63.64% 75%}#skyjourney .sky-mode button{min-height:48px}#skyjourney .sky-ticket{padding:10px 12px}#skyjourney .sky-lounge-heading{margin-bottom:12px;padding-bottom:12px}}
+#skyjourney #skyCameraLive{min-height:40px;max-width:180px;background:#faf8f2;color:#203d49;font:inherit;font-size:12px;border-radius:8px;border:1px solid #cfd9d1;padding:7px 10px}
+#skyjourney[data-state=loading] #skyCameraLive,#skyjourney[data-state=starting] #skyCameraLive,#skyjourney[data-state=error] #skyCameraLive{display:none}
+#skyjourney.sky-immersive #skyCameraLive{display:none}
+#skyjourney .sky-headline-small{display:none}
+@media(max-width:800px){#skyjourney .sky-headline-wide{display:none}#skyjourney .sky-headline-small{display:inline}#skyjourney .sky-ticket{padding-block:7px}#skyjourney .sky-ticket label{gap:2px}#skyjourney .sky-mode button{min-height:44px}#skyjourney .sky-art{min-height:120px;aspect-ratio:2.5}#skyjourney .sky-lounge-grid{gap:9px}}
+/* Fresh poster captured from the patched game at High quality, with no app chrome. */
+#skyjourney .sky-art{background:#203d49}
+#skyjourney .sky-art img{visibility:visible;object-fit:cover;object-position:center}
+@media(max-width:370px){#skyjourney .sky-art{min-height:104px}#skyjourney .sky-lounge-grid{gap:8px}#skyjourney .sky-start{min-height:56px}}

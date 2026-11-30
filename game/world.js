@@ -6,6 +6,54 @@ function batch(root){
  root.traverse(o=>{if(!o.isMesh||Array.isArray(o.material))return;const k=o.material.uuid+"|"+Object.keys(o.geometry.attributes).sort().join(",")+"|"+Boolean(o.geometry.index);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(o)});
  for(const list of groups.values()){if(list.length<2)continue;const geos=list.map(o=>o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv,o.matrixWorld)));const geo=mergeGeometries(geos,false);geos.forEach(g=>g.dispose());if(!geo)continue;root.add(new THREE.Mesh(geo,list[0].material));list.forEach(o=>o.removeFromParent())}
 }
+function runwayHalo(model){
+ const positions=[],colors=[],size=[],center=new THREE.Vector3();
+ model.updateMatrixWorld(true);
+ const inverse=model.matrixWorld.clone().invert();
+ model.traverse(o=>{
+  const name=o.material?.name;
+  if(!name?.startsWith("Airfield light -")||name.includes("threshold")||name.includes("runway end")||!o.name.toLowerCase().match(/lamp|lens|centerline/))return;
+  center.copy(o.getWorldPosition(new THREE.Vector3())).applyMatrix4(inverse);
+  positions.push(center.x,center.y+.07,center.z);
+  const c=o.material.emissive;
+  colors.push(c.r,c.g,c.b);
+  size.push(name.includes("runway")?1.45:1);
+ });
+ const geo=new THREE.BufferGeometry();
+ geo.setAttribute("position",new THREE.Float32BufferAttribute(positions,3));
+ geo.setAttribute("tint",new THREE.Float32BufferAttribute(colors,3));
+ geo.setAttribute("lensSize",new THREE.Float32BufferAttribute(size,1));
+ const material=new THREE.ShaderMaterial({
+  transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,
+  uniforms:{strength:{value:0},renderHeight:{value:720},fogRange:{value:2100}},
+  vertexShader:`
+    attribute vec3 tint;
+    attribute float lensSize;
+    uniform float renderHeight;
+    uniform float fogRange;
+    varying vec3 color;
+    varying float visibility;
+    void main(){
+      vec4 eye=modelViewMatrix*vec4(position,1.);
+      float depth=-eye.z;
+      gl_Position=projectionMatrix*eye;
+      gl_PointSize=clamp(lensSize*renderHeight/max(depth,22.),1.5,12.);
+      color=tint;
+      visibility=1.-smoothstep(fogRange*.2,fogRange,depth);
+    }`,
+  fragmentShader:`
+    uniform float strength;
+    varying vec3 color;
+    varying float visibility;
+    void main(){
+      float distanceFromCenter=length(gl_PointCoord-.5)*2.;
+      float alpha=(1.-smoothstep(0.,1.,distanceFromCenter))*strength*visibility;
+      gl_FragColor=vec4(color,alpha);
+      #include <colorspace_fragment>
+    }`
+ });
+ return new THREE.Points(geo,material);
+}
 function random(seed){return ()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296)}
 function surfaceTexture(){
  const canvas=document.createElement("canvas");canvas.width=canvas.height=128;const ctx=canvas.getContext("2d"),im=ctx.createImageData(128,128),rng=random(710);
@@ -54,7 +102,7 @@ function landscape(code){
 export function createWorld(scene){
  const root=new THREE.Group(),airportRoot=new THREE.Group(),scenery=new THREE.Group();root.add(scenery,airportRoot);scene.add(root);
  const fog=new THREE.Fog(0xb2c9dc,180,2100);scene.fog=fog;
- let code=null,land=null,visual=null,lightLevel=-1;
+ let code=null,land=null,visual=null,lightLevel=-1,halo=null;
  const lightMaterials=new Set();
  const gear=new THREE.Group(),wheels=[];
  const shadowCanvas=document.createElement("canvas");shadowCanvas.width=shadowCanvas.height=128;const sc=shadowCanvas.getContext("2d");const gradient=sc.createRadialGradient(64,64,4,64,64,63);gradient.addColorStop(0,"rgba(0,0,0,.47)");gradient.addColorStop(.45,"rgba(0,0,0,.27)");gradient.addColorStop(1,"rgba(0,0,0,0)");sc.fillStyle=gradient;sc.fillRect(0,0,128,128);
@@ -71,7 +119,9 @@ export function createWorld(scene){
  }
  scene.add(gear);
  function setAirport(model){
+  halo=runwayHalo(model);
   batch(model);
+  model.add(halo);
   model.traverse(o=>{
    const mat=o.material;
    if(mat?.name.startsWith("Airfield light -"))lightMaterials.add(mat);
@@ -87,6 +137,12 @@ export function createWorld(scene){
    lightLevel=lighting;
    for(const material of lightMaterials)material.emissiveIntensity=THREE.MathUtils.lerp(.12,3.4,lighting);
    document.body.dataset.airfieldLighting=lighting.toFixed(2);
+  }
+  if(halo){
+   halo.visible=lighting>.20;
+   halo.material.uniforms.strength.value=THREE.MathUtils.smoothstep(lighting,.18,1)*.82;
+   halo.material.uniforms.renderHeight.value=Math.max(240,document.documentElement.clientHeight);
+   halo.material.uniforms.fogRange.value=fog.far;
   }
   const st=sceneryState(f);change(st.code);
   if(!visual||visual.code!==st.code||f.phase==="gate"||(f.phase==="arrival"&&!Number.isFinite(f.landingVisual))){visual={...st}}

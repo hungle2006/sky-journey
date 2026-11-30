@@ -79,3 +79,6 @@
 #skyjourney .sky-art{background:#203d49}
 #skyjourney .sky-art img{visibility:visible;object-fit:cover;object-position:center}
 @media(max-width:370px){#skyjourney .sky-art{min-height:104px}#skyjourney .sky-lounge-grid{gap:8px}#skyjourney .sky-start{min-height:56px}}
+#skyjourney #skyMinutes{appearance:textfield;-moz-appearance:textfield}
+#skyjourney #skyMinutes::-webkit-inner-spin-button,#skyjourney #skyMinutes::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
+@media(max-width:370px){#skyjourney .sky-minute-field{padding-inline:8px;gap:4px}#skyjourney .sky-quick label{display:grid;grid-template-rows:28px 42px;gap:5px;align-items:start}#skyjourney .sky-minute-field{align-items:center}}

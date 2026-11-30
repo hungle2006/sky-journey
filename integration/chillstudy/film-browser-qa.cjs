@@ -46,7 +46,7 @@ const {chromium} = require('playwright');
     assert(flight);
     for (const view of ['cabin','cockpit','window-close','aircraft']) {
       await page.locator('#skyCameraLive').selectOption(view);
-      await flight.waitForFunction(name=>document.body.dataset.renderedView===name,name,{timeout:40000});
+      await flight.waitForFunction(name=>document.body.dataset.renderedView===name,view,{timeout:40000});
     }
     await page.locator('#skyStudyStart').click();
     await flight.waitForFunction(()=>document.body.dataset.phase==='takeoff',null,{timeout:25000});

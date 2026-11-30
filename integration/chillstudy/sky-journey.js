@@ -8,6 +8,8 @@
   const read = () => globalThis.ChillStudySession?.snapshot();
   let frame = null, timeout = 0, active = false, kind = null, ready = false;
   let config = null, attachedId = null, finished = false, lastPayload = '', requestId = 0;
+  let journeyStage = '';
+  const stageNames={pushback:'Rời vị trí đỗ',landing:'Hạ cánh',gate:'Tại sân đỗ',taxi:'Lăn ra đường băng',takeoff:'Cất cánh',climb:'Leo cao',cruise:'Bay hành trình',descent:'Hạ độ cao',approach:'Tiếp cận đường băng',arrival:'Chạm bánh và giảm tốc',landed:'Đã hạ cánh'};
   let launchMode = 'study', state = 'ready', lastOrigin = $('skyOrigin').value, lastDestination = $('skyDestination').value;
   function setState(next, message) {
     state = next; panel.dataset.state = next;
@@ -22,7 +24,7 @@
   }
   function error(message) { $('skyError').textContent = message; $('skyError').hidden = false; }
   function fit() {
-    if (!frame || !ready) return;
+    if (!frame) return;
     const nav = $('studioNavigation');
     const bottom = nav && innerWidth <= 740 ? Math.max(0, innerHeight - nav.getBoundingClientRect().top) : 0;
     host.style.setProperty('--sky-available', Math.max(240, Math.floor(innerHeight - host.getBoundingClientRect().top - bottom - 18)) + 'px');
@@ -42,7 +44,7 @@
   }
   function close() {
     removeFrame();
-    panel.classList.remove('sky-playing', 'sky-immersive');
+    panel.classList.remove('sky-playing', 'sky-immersive'); panel.removeAttribute('data-mode');
     // Keep the shared study session alive when leaving the flight.
     if (kind === 'study') globalThis.ChillStudyAudio?.stop();
     kind = null; attachedId = null; finished = false; lastPayload = '';
@@ -52,25 +54,27 @@
     setState('ready');
   }
   function currentConfig() {
-    return {from:$('skyOrigin').value, to:$('skyDestination').value, minutes:Number($('skyMinutes').value), view:$('skyView').value, period:$('skyPeriod').value, weather:$('skyWeather').value, quality:$('skyQuality').value};
+    return {from:$('skyOrigin').value, to:$('skyDestination').value, minutes:Number($('skyMinutes').value), view:$('skyView').value, period:$('skyPeriod').value, weather:$('skyWeather').value, quality:$('skyQuality').value, arrivalLight:$('skyArrivalLight').value};
   }
   function open(mode) {
     if (!active || frame || ['loading', 'starting', 'running'].includes(state)) return;
     const c = currentConfig();
     if (!model.validConfig(c)) { error('Chọn hai sân bay khác nhau và thời lượng từ 1 đến 180 phút.'); return; }
     if (mode === 'study' && model.classify(read()) === 'blocked') { error('Bạn đang có phiên nghỉ hoặc bấm giờ. Hãy hoàn tất phiên đó trong Góc học trước.'); return; }
-    kind = mode; config = c; ready = false; attachedId = null; finished = false; lastPayload = ''; requestId++;
+    journeyStage=''; kind = mode; panel.dataset.mode=mode; $('skyImmersive').hidden=mode!=='study'; config = c; ready = false; attachedId = null; finished = false; lastPayload = ''; requestId++;
     globalThis.ChillStudyAudio?.stop(); window.dispatchEvent(new CustomEvent('chill:studio-audio'));
     $('skyLaunch').hidden = true; host.hidden = false; $('skyControls').hidden = false;
     $('skyStudyBar').hidden = true; $('skyFallback').hidden = false; $('skyFallback').querySelector('p').textContent = 'Đang chuẩn bị chuyến bay…';
     $('skyFallbackReason').textContent = 'Đang mở không gian 3D. Bạn có thể hủy tải bất cứ lúc nào.';
     $('skyFallbackRetry').hidden = true; $('skyError').hidden = true;
     setState('loading', 'Đang mở không gian 3D…');
+    $('skyClose').focus();
     frame = document.createElement('iframe'); frame.title = 'Sky Journey — không gian bay 3D';
     frame.setAttribute('sandbox', 'allow-scripts allow-pointer-lock'); frame.setAttribute('allow', 'fullscreen'); frame.referrerPolicy = 'no-referrer';
     frame.src = '/sky-journey/game/4.5.1/?mode=' + mode + '&bridge=quiet1';
     frame.addEventListener('error', () => fail('Không tải được game. Kiểm tra kết nối rồi thử lại.'), {once:true});
     host.replaceChildren(frame); panel.classList.add('sky-playing');
+    if(mode==='study')fit();
     timeout = setTimeout(() => fail('Tải game quá lâu. Kiểm tra kết nối hoặc thử đồ họa Thấp. Bạn vẫn có thể học ở Góc học.'), 60000);
   }
   function retry() {
@@ -82,7 +86,7 @@
     ready = true; clearTimeout(timeout); setState('running', kind === 'study' ? 'Chill Flight · Chuyến bay sẵn sàng' : 'Flight Simulator · Sẵn sàng khởi hành');
     $('skyCameraLive').value=config.view; $('skyCameraLive').hidden=kind!=='study';
     $('skyFallback').hidden = true; host.hidden = false; $('skyStudyBar').hidden = kind !== 'study';
-    $('skyError').hidden = true; requestAnimationFrame(fit); paint();
+    $('skyError').hidden = true; requestAnimationFrame(fit); paint(); if(kind==='study')$('skyStudyStart').focus({preventScroll:true});
   }
   function paint() {
     if (!active || !frame || kind !== 'study' || !ready) return;
@@ -92,11 +96,11 @@
     const done = same && s.phase === 'completed'; if (done) finished = true;
     const sec = Math.max(0, Math.floor(same || model.classify(s) === 'existing' ? s.seconds : config.minutes * 60));
     $('skyClock').textContent = String(Math.floor(sec / 60)).padStart(2,'0') + ':' + String(sec % 60).padStart(2,'0');
-    $('skyStudyPhase').textContent = finished ? 'Phiên học hoàn thành' : same ? (s.running ? 'Đang tập trung' : 'Đã tạm dừng') : model.classify(s) === 'existing' ? 'Có phiên học đang diễn ra' : 'Chuyến bay sẵn sàng';
+    $('skyStudyPhase').textContent = finished ? (journeyStage==='landed'?'Phiên học hoàn thành · Đã hạ cánh':'Phiên học hoàn thành · Đang kết thúc chuyến bay') : same ? (s.running ? 'Đang tập trung' : 'Đã tạm dừng') : model.classify(s) === 'existing' ? 'Có phiên học đang diễn ra' : 'Chuyến bay sẵn sàng';
     $('skyStudyStart').disabled = finished || model.classify(s) === 'blocked';
-    $('skyStudyStart').textContent = same ? (s.running ? 'Tạm dừng' : 'Tiếp tục') : model.classify(s) === 'existing' ? 'Dùng phiên học hiện tại' : 'Bắt đầu học';
+    $('skyStudyStart').textContent = finished ? 'Đã hoàn thành' : same ? (s.running ? 'Tạm dừng' : 'Tiếp tục') : model.classify(s) === 'existing' ? 'Dùng phiên học hiện tại' : 'Bắt đầu học';
     const progress = same ? model.progress(s) : 0;
-    $('skyProgress').value = progress * 100; $('skyRouteLabel').textContent = config.from + ' → ' + config.to + ' · Hành trình mô phỏng';
+    $('skyProgress').value = progress * 100; $('skyRouteLabel').textContent = config.from + ' → ' + config.to + ' · ' + (stageNames[journeyStage]||'Hành trình mô phỏng');
     if (same) { const payload = {running:s.running,progress,completed:done}; const key = JSON.stringify(payload); if (key !== lastPayload) { lastPayload = key; send('study', payload); } }
     $('skyMusic').textContent = globalThis.ChillStudyAudio?.playing() ? 'Tạm dừng nhạc' : 'Phát nhạc Chill Study';
   }
@@ -120,6 +124,8 @@
     if (d.type === 'stage' && ['engine','models','render'].includes(d.stage)) {
       const text = {engine:'Đang mở bộ dựng 3D…',models:'Đang tải mô hình máy bay…',render:'Đang dựng góc nhìn đầu tiên…'}[d.stage];
       $('skyStatus').textContent = text; $('skyFallbackReason').textContent = text;
+    } else if(d.type==='restore-controls'&&panel.classList.contains('sky-immersive')){$('skyImmersive').click();$('skyImmersive').focus();
+    } else if(d.type==='journey'&&Object.hasOwn(stageNames,d.stage)){journeyStage=d.stage;paint();
     } else if (d.type === 'ready' && state === 'loading') {
       setState('starting', 'Đang chuẩn bị góc nhìn…'); send('configure', {config,requestId});
     } else if (d.type === 'configured' && state === 'starting' && d.requestId === requestId) markReady();
@@ -155,9 +161,10 @@
   $('skyCameraLive').addEventListener('change',()=>{if(ready)send('camera',{view:$('skyCameraLive').value})});
   $('skyMusic').addEventListener('click', () => { if (!ready) return; send('mute'); globalThis.ChillStudyAudio?.toggle(); paint(); });
   window.addEventListener('chill:studio-audio', () => { if (frame && globalThis.ChillStudyAudio?.playing()) send('mute'); });
+  document.addEventListener('keydown', event=>{if(event.key==='Escape'&&panel.classList.contains('sky-immersive'))$('skyImmersive').click();});
   $('skyImmersive').addEventListener('click', () => {
     const hidden = panel.classList.toggle('sky-immersive'); $('skyImmersive').setAttribute('aria-pressed', String(hidden));
-    $('skyImmersive').textContent = hidden ? 'Hiện thông tin' : 'Ẩn thông tin'; requestAnimationFrame(fit);
+    $('skyImmersive').textContent = hidden ? 'Hiện điều khiển' : 'Ẩn thông tin'; send('immersive',{enabled:hidden}); requestAnimationFrame(fit);
   });
   $('skyFullscreen').addEventListener('click', async () => { try { if (document.fullscreenElement) await document.exitFullscreen(); else if (panel.requestFullscreen) await panel.requestFullscreen(); else throw Error(); } catch { error('Trình duyệt không hỗ trợ toàn màn hình.'); } });
   window.addEventListener('resize', fit); document.addEventListener('fullscreenchange', () => requestAnimationFrame(fit));

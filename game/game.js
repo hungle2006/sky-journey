@@ -1,3 +1,4 @@
+import {journeyAt} from './journey-timeline.mjs';
 import * as THREE from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {createAtmosphere} from './atmosphere.js?cinema=c2';
@@ -12,7 +13,7 @@ $("destination").value="NRT";
 $("panelToggle").onclick=()=>{const open=document.body.classList.toggle("panel-open");$("panelToggle").setAttribute("aria-expanded",String(open));$("panelToggle").textContent=open?"Thu gọn điều khiển":"Mở điều khiển"};
 // Use a single real WebGL context; software drivers use a lower-cost framebuffer.
 const qa=new URLSearchParams(location.search).has("qa");
-const chillStudyMode=parent!==window&&new URLSearchParams(location.search).get('mode')==='study';let chillStart=0,chillEnd=1,chillTarget=0,chillPosition=0;
+const chillStudyMode=parent!==window&&new URLSearchParams(location.search).get('mode')==='study';let chillTarget=0,chillPosition=0,chillCompleted=false,journeyPeriod='day',arrivalLight='sunset',reportedStage='',lastLight=-1;
 globalThis.skyBootStage?.('engine');
 const canvas=document.createElement("canvas");
 let renderer;try{renderer=new THREE.WebGLRenderer({canvas,antialias:!qa&&!matchMedia("(max-width:800px)").matches,powerPreference:"high-performance",preserveDrawingBuffer:chillStudyMode&&matchMedia("(max-width:800px)").matches});}catch(e){$("status").textContent="Thiết bị không hỗ trợ WebGL 2";globalThis.skyBootError?.("webgl");throw e}
@@ -63,7 +64,7 @@ function optimizeCabin(model,report=true){
  // Bake static meshes by identical material and compatible attribute layout.
  // Preserve mixed material meshes and named interactive geometry.
  model.updateMatrixWorld(true);const groups=new Map(),rootInverse=model.matrixWorld.clone().invert();
- model.traverse(o=>{if(!o.isMesh||Array.isArray(o.material)||!o.geometry||/shade|tray latch/i.test(o.name))return;
+ model.traverse(o=>{if(!o.isMesh||Array.isArray(o.material)||!o.geometry||o.material.transparent||/tray latch/i.test(o.name))return;
  const attrs=Object.keys(o.geometry.attributes).sort().join(",");const key=o.material.uuid+"|"+attrs+"|"+Boolean(o.geometry.index)+"|"+Math.floor(new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).x/3);
  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o)});
  let removed=0;
@@ -106,25 +107,35 @@ function prepareAircraft(model){
  document.body.dataset.surfaceCount=String(surfaces.length);document.body.dataset.fanGroups=String(fans.length);wingView.position.set(-2,-1.6,0);batchAircraft(model);
 }
 async function loadModel(name){
- if(models[name])return models[name];if(pending[name])return pending[name];
- pending[name]=loader.loadAsync("./assets/"+name+".glb"+(["cabin","cockpit"].includes(name)?"?cinema=c2":"")).then(result=>{const m=result.scene;m.visible=false;scene.add(m);models[name]=m;
+ if(pending[name])return pending[name];if(models[name])return models[name];
+ pending[name]=loader.loadAsync("./assets/"+name+".glb"+(["cabin","cockpit"].includes(name)?"?cinema=c2":"")).then(async result=>{const m=result.scene;m.visible=false;scene.add(m);models[name]=m;
  if(name==="aircraft")prepareAircraft(m);
  if(name==="cabin"){
 const seen=new Set();m.traverse(o=>{for(const mat of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){if(seen.has(mat))continue;seen.add(mat);if(/porcelain|sidewall/i.test(mat.name)){mat.color.set('#e9e3d5');mat.roughness=.62;}if(/satin aluminum/i.test(mat.name)){mat.roughness=.38;mat.metalness=.65;}}});
-windowSection(m);optimizeCabin(m)}
+try {
+  const {scene:kit}=await loader.loadAsync('./assets/window-kit.glb?v=646rc2');
+  for(const side of [-1,1])for(let x=-7;x<=7;x++){
+   const insert=kit.clone(true);insert.position.x=x;
+   // GLTF maps Blender Y to negative Z.
+   insert.scale.z=side;insert.traverse(mesh=>{if(mesh.isMesh){mesh.material.side=THREE.DoubleSide;if(mesh.material.transparent)mesh.material.forceSinglePass=true;}});
+   m.add(insert);
+   document.body.dataset.windowKit='ready';
+  }
+ } catch (error) { console.warn('Window insert unavailable:',error); }
+ windowSection(m);optimizeCabin(m)}
  if(name==="cockpit"){instruments=installInstruments(m);document.body.dataset.instruments=String(instruments.count)}
  return m;}).catch(e=>{delete pending[name];throw e});return pending[name];
 }
 async function show(v){
- const token=++viewToken,name=v;document.body.dataset.viewLoading=v;
+ const token=++viewToken,name=v==='window-close'?'window':v;document.body.dataset.viewLoading=v;
  $("status").textContent="Đang tải góc nhìn…";
  try{await loadModel(name==="window"?"cabin":name);if(token!==viewToken)return;
 if(view!==v&&document.body.dataset.ready==='true'&&!matchMedia('(prefers-reduced-motion:reduce)').matches)renderer.domElement.animate([{opacity:.15},{opacity:1}],{duration:350,easing:'ease-out'});
 view=v;lookYaw=lookPitch=0;
- for(const [n,m] of Object.entries(models))m.visible=n===name;wingView.visible=v==="window";interiorLight.visible=v!=="aircraft";atmosphere.setView(v);
+ for(const [n,m] of Object.entries(models))m.visible=n===name;wingView.visible=name==="window";interiorLight.visible=v!=="aircraft";atmosphere.setView(v);
  document.body.dataset.view=v;document.body.dataset.renderedView="";document.body.dataset.viewLoading="";$("status").textContent="3D sẵn sàng";
  document.querySelectorAll(".cameraBar button[data-view]").forEach(b=>{b.classList.toggle("selected",b.dataset.view===v);b.setAttribute("aria-pressed",String(b.dataset.view===v))});
- $("cameraLabel").textContent={aircraft:"EXTERIOR / 3D REALTIME",cabin:"CABIN / 3D REALTIME",window:"WINDOW SEAT / 3D REALTIME",cockpit:"COCKPIT / 3D REALTIME"}[v];
+ $("cameraLabel").textContent={aircraft:"EXTERIOR / 3D REALTIME",cabin:"CABIN / 3D REALTIME",window:"WINDOW SEAT / 3D REALTIME",'window-close':"CLOSE WINDOW / 3D REALTIME",cockpit:"COCKPIT / 3D REALTIME"}[v];
  }catch(e){if(token===viewToken){$("status").textContent="Không tải được cảnh · chọn lại để thử";document.body.dataset.viewLoading="";}console.warn(e)}
 }
 for(const b of document.querySelectorAll(".cameraBar button[data-view]"))b.addEventListener("click",()=>show(b.dataset.view));
@@ -165,17 +176,19 @@ function frame(now){if(disposed||capture||document.hidden)return;frameId=request
   advance(f,Math.min(.5,realDt)*120*factor,controls);simTime+=dt;
   if(wasActive&&!f.active&&f.phase==="arrival"){const code=f.route.to;if(!stamps.includes(code)){stamps.push(code);try{localStorage.setItem("sky-stamps",JSON.stringify(stamps))}catch{}}$("origin").disabled=$("destination").disabled=false;$("start").disabled=false;$("cancelFlight").disabled=true;updateHUD()}
  }
- if(chillStudyMode)skyUpdateCruise(dt);
- audio.update(f,view);const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
+ if(chillStudyMode)skyUpdateJourney(Math.min(.8,realDt));
+ audio.update(f,view,$("weather").value);const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
  if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):($("period").value==="night"?2.3:.55);models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=f.phase==="cruise"?39:44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,f.phase==="cruise"?1.8:0,0)}
  else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);target.set(5.5,1.42,0)}
+ else if(view==="window-close"){camera.fov=camera.aspect<.82?62:45;camera.position.set(-3.02,1.25,-1.56);target.set(-3.02,1.18,-3.6)}
  else if(view==="window"){camera.fov=THREE.MathUtils.radToDeg(2*Math.atan(Math.max(.58,.48/Math.max(.4,camera.aspect))));camera.position.set(-3.03,1.26,-1.43);target.set(-3.0,1.23,-3.6)}
- else{camera.fov=68;camera.position.set(-.48,1.60,.82);target.set(2.10,.98,.63)}
+ else{camera.fov=68;camera.position.set(-.48,1.64,.82);target.set(2.10,1.28,.63)}
  if(view!=="aircraft"){direction.copy(target).sub(camera.position).normalize();direction.applyAxisAngle(new THREE.Vector3(0,1,0),lookYaw);direction.y+=lookPitch;target.copy(camera.position).add(direction)}
 
  camera.lookAt(target);
+ if(chillStudyMode&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&(view.startsWith('window')||view==="cockpit"))camera.rotateZ(f.bank*.45);
  if(instruments&&view==="cockpit"){instruments.update(dt,f);document.body.dataset.instrumentSpeed=String(Math.round(f.velocity/1.852));}
  camera.updateProjectionMatrix();camera.updateMatrixWorld();atmosphere.renderBackground(camera,dt);renderer.render(scene,camera);if(confirmedRevision!==renderRevision||confirmedView!==view){const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;let colors=new Set();const px=new Uint8Array(4);if(w>16&&h>16){for(const y of [.15,.35,.5,.65,.85])for(const x of [.15,.35,.5,.65,.85]){gl.readPixels(Math.floor((w-1)*x),Math.floor((h-1)*y),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);colors.add([px[0]>>4,px[1]>>4,px[2]>>4].join(","))}}document.body.dataset.pixelColors=String(colors.size);document.body.dataset.pixelReady=String(colors.size>=3);if(colors.size>=3){confirmedRevision=renderRevision;confirmedView=view}}if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}document.body.dataset.cinematic='d1';document.body.dataset.renderedView=view;document.body.dataset.frame=String((Number(document.body.dataset.frame)||0)+1);if(document.body.dataset.assetsReady==="true")document.body.dataset.ready="true";document.body.dataset.drawCalls=String(renderer.info.render.calls);document.body.dataset.triangles=String(renderer.info.render.triangles);perfClock+=realDt;perfFrames++;if(perfClock>=1){const fps=Math.round(perfFrames/perfClock);document.body.dataset.fps=String(fps);$("perf").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls";if($("adaptive").checked&&document.visibilityState==="visible"){slowWindows=fps<23?slowWindows+1:0;if(slowWindows>=3&&Number($("quality").value)>.75){$("quality").value=Number($("quality").value)>1?"1":".75";$("quality").onchange();slowWindows=0;document.body.dataset.adaptiveReduced="true"}}perfClock=0;perfFrames=0;}
 }
@@ -187,7 +200,7 @@ let skyConfigured=false,skyRequest=0,skyReady=false;
 const skySend=(type,data={})=>{if(parent!==window)parent.postMessage({channel:skyChannel,type,...data},skyParentOrigin)};
 function skyMute(){audio.disable();$('sound').textContent='Âm thanh: Tắt';$('sound').setAttribute('aria-pressed','false')}
 const oldSound=$('sound').onclick;$('sound').onclick=async()=>{await oldSound();if(audio.enabled)skySend('audio-on')};
-function skyConfig(c){return c&&ports.some(p=>p[0]===c.from)&&ports.some(p=>p[0]===c.to)&&c.from!==c.to&&['window','cabin','cockpit','aircraft'].includes(c.view)&&['dawn','day','sunset','night'].includes(c.period)&&['clear','cloudy','rain','fog','snow'].includes(c.weather)&&Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=180}
+function skyConfig(c){return c&&ports.some(p=>p[0]===c.from)&&ports.some(p=>p[0]===c.to)&&c.from!==c.to&&['window','window-close','cabin','cockpit','aircraft'].includes(c.view)&&['dawn','day','sunset','night'].includes(c.period)&&['clear','cloudy','rain','fog','snow'].includes(c.weather)&&Number.isInteger(c.minutes)&&c.minutes>=1&&c.minutes<=180}
 function skyQuality(value){
 const q={low:.75,medium:1,high:1.5,battery:.5,auto:(small.matches||software)? .75:1}[value]??1;
 batterySaver=value==='battery';$('adaptive').checked=value==='auto';
@@ -196,7 +209,12 @@ $('quality').value=option.value;$('quality').onchange();document.body.dataset.gr
 }
 async function skyConfigure(c,id){if(!skyConfig(c)||!Number.isInteger(id))return;skyRequest=id;skyConfigured=false;skyQuality(c.quality||'auto');
 if(!chillStudyMode){$('origin').value=c.from;$('destination').value=c.to;route();$('period').value=c.period;$('weather').value=c.weather;atmosphere.setPreset(c.period,c.weather);await show(c.view);await skyConfirm(c,id);return;}
-$('origin').value=c.from;$('destination').value=c.to;flight=newFlight(makeRoute(c.from,c.to));flight.auto=true;flight.active=true;flight.paused=true;flight.phase='cruise';flight.altitude=10500;flight.velocity=850;flight.pitch=flight.bank=0;flight.throttle=.76;chillStart=Math.min(180,flight.route.distance*.22)+1;chillEnd=flight.route.distance-Math.min(200,flight.route.distance*.25)-1;chillTarget=chillPosition=0;skyUpdateCruise(0);$('period').value=c.period;$('weather').value=c.weather;atmosphere.setPreset(c.period,c.weather);document.body.classList.add('sky-study-mode','hud-hidden');$('hudToggle').hidden=true;
+$('origin').value=c.from;$('destination').value=c.to;flight=newFlight(makeRoute(c.from,c.to));
+flight.auto=true;flight.active=true;flight.paused=true;
+chillTarget=chillPosition=0;chillCompleted=false;journeyPeriod=c.period;arrivalLight=['night','same'].includes(c.arrivalLight)?c.arrivalLight:'sunset';reportedStage='';lastLight=-1;
+$('period').value=c.period;$('weather').value=c.weather;atmosphere.setPreset(c.period,c.weather);
+document.body.classList.add('sky-study-mode','hud-hidden');$('hudToggle').hidden=true;skyUpdateJourney(0);
+
 await show(c.view);await skyConfirm(c,id);}
 async function skyConfirm(c,id){
 if(skyRequest!==id||view!==c.view||$('status').textContent!=='3D sẵn sàng'){skySend('error',{code:'camera'});return}
@@ -205,9 +223,28 @@ if(skyRequest!==id||disposed)return;
 if(document.body.dataset.renderedView!==c.view||document.body.dataset.pixelReady!=="true"){skySend('error',{code:'camera'});return}
 skyConfigured=true;skySend('configured',{requestId:id});
 }
-function skyUpdateCruise(dt){if(!chillStudyMode)return;if(!flight.active||flight.phase!=='cruise')return;if(!flight.paused)chillPosition+=(chillTarget-chillPosition)*(1-Math.exp(-Math.max(.001,dt)*6));else if(chillTarget===1)chillPosition=1;else if(chillTarget===0)chillPosition=0;const travel=chillStart+(chillEnd-chillStart)*chillPosition;flight.travel=travel;flight.progress=travel/flight.route.distance;flight.position=flight.route.point(flight.progress);flight.heading=bearing(flight.position,flight.route.point(Math.min(.999999,flight.progress+.0001)));flight.eta=null}
-if(chillStudyMode){const button=$('sound');document.querySelector('header').append(button);button.setAttribute('aria-label','Bật hoặc tắt tiếng động cơ');document.querySelectorAll('[data-key]').forEach(b=>b.disabled=true);el.onpointerdown=null;el.onpointermove=null;document.body.classList.add('sky-study-mode','hud-hidden');}
-window.addEventListener('message',e=>{if(parent===window||e.source!==parent||e.origin!==skyParentOrigin||!e.data||typeof e.data!=='object'||e.data.channel!==skyChannel)return;const d=e.data;if(d.type==='camera'&&skyConfigured&&['window','cabin','cockpit','aircraft'].includes(d.view)){void show(d.view);return}if(d.type==='dispose'){disposeFlight();return}if(d.type==='mute'){skyMute();return}if(d.type==='configure'&&skyReady){void skyConfigure(d.config,d.requestId);return}if(d.type==='study'&&skyConfigured&&typeof d.running==='boolean'&&typeof d.completed==='boolean'&&Number.isFinite(d.progress)&&d.progress>=0&&d.progress<=1){chillTarget=d.progress;flight.paused=!d.running||d.completed;flight.auto=true;if(d.completed)skyMute()}});
+function skyUpdateJourney(dt){
+ if(!flight.active)return;
+ if(!flight.paused||chillCompleted){
+   // Finish the last part of the approach visibly even after the study clock reaches zero.
+   if(chillCompleted)chillPosition=Math.min(1,chillPosition+dt*.035);
+   else chillPosition+=(chillTarget-chillPosition)*(1-Math.exp(-dt*4));
+ }
+ const step=journeyAt(chillPosition,flight.route.distance);
+ Object.assign(flight,step);
+ flight.progress=step.travel/flight.route.distance;
+ flight.position=flight.route.point(flight.progress);
+ if(flight.progress<1)flight.heading=bearing(flight.position,flight.route.point(Math.min(1,flight.progress+.0001)));
+ flight.eta=null;flight.throttle=step.phase==='cruise'?.65:step.phase==='takeoff'?.92:.30;
+ const stage=chillPosition===1?'landed':step.stage;
+ if(chillPosition===1){flight.active=false;flight.paused=true;skyMute();}
+ if(stage!==reportedStage){reportedStage=stage;skySend('journey',{stage});}
+ const light=Math.round(step.sunset*50)/50;
+ if(light!==lastLight){lastLight=light;atmosphere.setJourneyLight(journeyPeriod,light,arrivalLight);}
+}
+
+if(chillStudyMode){const button=$('sound');document.querySelector('.stage').append(button);button.setAttribute('aria-label','Bật hoặc tắt tiếng động cơ');document.querySelectorAll('[data-key]').forEach(b=>b.disabled=true);el.onpointerdown=null;el.onpointermove=null;document.body.classList.add('sky-study-mode','hud-hidden');}
+window.addEventListener('message',e=>{if(parent===window||e.source!==parent||e.origin!==skyParentOrigin||!e.data||typeof e.data!=='object'||e.data.channel!==skyChannel)return;const d=e.data;if(d.type==='immersive'&&typeof d.enabled==='boolean'){document.body.classList.toggle('sky-clean-view',d.enabled);return}if(d.type==='camera'&&skyConfigured&&['window','window-close','cabin','cockpit','aircraft'].includes(d.view)){void show(d.view);return}if(d.type==='dispose'){disposeFlight();return}if(d.type==='mute'){skyMute();return}if(d.type==='configure'&&skyReady){void skyConfigure(d.config,d.requestId);return}if(d.type==='study'&&skyConfigured&&typeof d.running==='boolean'&&typeof d.completed==='boolean'&&Number.isFinite(d.progress)&&d.progress>=0&&d.progress<=1){chillTarget=d.progress;chillCompleted=d.completed;flight.paused=!d.running&&!d.completed;flight.auto=true}});
 let skyCheck=setInterval(()=>{if(document.body.dataset.ready==='true'&&document.body.dataset.pixelReady==='true'){clearInterval(skyCheck);skyReady=true;skySend('ready')}else if(/Lỗi tải|Không hỗ trợ WebGL|Không tải được/i.test($('status').textContent)){clearInterval(skyCheck);skySend('error')}},150);
 document.addEventListener('visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(frameId);skyMute();keys.clear()}else if(!capture&&!disposed){cancelAnimationFrame(frameId);last=performance.now();frameId=requestAnimationFrame(frame)}});
 renderer.domElement.addEventListener('webglcontextlost',e=>{e.preventDefault();cancelAnimationFrame(frameId);skyMute();skySend('error',{code:'context'})});
@@ -217,4 +254,5 @@ if(disposed)return;disposed=true;skyRequest++;cancelAnimationFrame(frameId);clea
 const geometries=new Set(),materials=new Set(),textures=new Set();scene.traverse(o=>{if(o.geometry)geometries.add(o.geometry);for(const m of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){materials.add(m);for(const v of Object.values(m))if(v?.isTexture)textures.add(v)}});
 for(const v of geometries)v.dispose();for(const v of materials)v.dispose();for(const v of textures)v.dispose();atmosphere.dispose?.();renderer.renderLists.dispose();renderer.dispose();if(!gl.isContextLost())renderer.forceContextLoss();
 }
+addEventListener('keydown',event=>{if(event.key==='Escape'&&document.body.classList.contains('sky-clean-view'))skySend('restore-controls');});
 addEventListener('pagehide',disposeFlight,{once:true});

@@ -7,12 +7,12 @@ export function sceneryState(f){
  // Gate/taxi, takeoff and touchdown are mapped to a local fictional runway.
  let x=0;
  if(f.phase==="gate")x=-650;
- else if(f.phase==="taxi")x=-650+smooth(f.travel/2)*220;
+ else if(f.phase==="taxi")x=-650+(f.apronOffset??smooth(f.travel/2)*220);
  else if(f.phase==="takeoff")x=-430+smooth((f.travel-2)/10)*850;
  else if(f.phase==="climb")x=420+Math.min(580,Math.max(0,f.travel-12)*12);
  else if(f.phase==="descent")x=-1000;
  else if(f.phase==="approach")x=-1000+smooth((25-remaining)/25)*1500;
- else if(f.phase==="arrival")x=500;
+ else if(f.phase==="arrival")x=500+(f.rollout??0)*260;
  // The ground lowers as altitude grows, then disappears beyond scenery LOD.
  const groundY=-4.18-altitude*.065;
  const groundVisible=altitude<3800&&f.phase!=="cruise";

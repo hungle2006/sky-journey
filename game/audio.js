@@ -1,15 +1,83 @@
-// Original procedural aircraft ambience; opt-in and no network or recorded tracks.
-export function createFlightAudio(){
- let ctx=null,master=null,noiseGain=null,toneGain=null,windFilter=null,osc=null,enabled=false;
- async function enable(){
-  if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error("AudioContext unavailable");ctx=new AC();master=ctx.createGain();master.gain.value=0;master.connect(ctx.destination);
-   const length=ctx.sampleRate*4,buf=ctx.createBuffer(1,length,ctx.sampleRate),data=buf.getChannelData(0);let seed=27,last=0;
-   for(let i=0;i<length;i++){seed=(Math.imul(seed,1664525)+1013904223)>>>0;last=.94*last+.06*(seed/4294967296*2-1);data[i]=last*2.1}
-   const source=ctx.createBufferSource();source.buffer=buf;source.loop=true;windFilter=ctx.createBiquadFilter();windFilter.type="lowpass";windFilter.frequency.value=550;noiseGain=ctx.createGain();noiseGain.gain.value=.12;source.connect(windFilter).connect(noiseGain).connect(master);source.start();
-   osc=ctx.createOscillator();osc.type="sine";osc.frequency.value=54;toneGain=ctx.createGain();toneGain.gain.value=.024;osc.connect(toneGain).connect(master);osc.start();
-  }await ctx.resume();enabled=true;master.gain.setTargetAtTime(.45,ctx.currentTime,.25);
- }
- function disable(){enabled=false;if(ctx)master.gain.setTargetAtTime(0,ctx.currentTime,.15)}
- function update(f,view){if(!ctx||!enabled)return;const t=ctx.currentTime,inside=view!=="aircraft",power=f.active&&!f.paused?f.throttle:.12;noiseGain.gain.setTargetAtTime(.045+power*.12,t,.2);toneGain.gain.setTargetAtTime(.014+power*.045,t,.2);osc.frequency.setTargetAtTime(42+power*55,t,.22);windFilter.frequency.setTargetAtTime(inside?260+power*190:650+power*750,t,.2);master.gain.setTargetAtTime(f.paused?0:.45,t,.2)}
- return {dispose(){enabled=false;if(ctx){void ctx.close();ctx=null}},enable,disable,update,get enabled(){return enabled}};
+// Original synthesized ambience. All layers are available offline and opt-in.
+export function createFlightAudio() {
+  let context, master, filters, engine, enabled = false;
+  const layers = new Map();
+  const levels = {engine: .7, cabin: .6, wind: .65, rain: .65, runway: .5};
+  const smooth = (param, value, time, seconds = .3) => param.setTargetAtTime(value, time, seconds);
+  function initialize() {
+    const Audio = window.AudioContext || window.webkitAudioContext;
+    if (!Audio) throw new Error('AudioContext unavailable');
+    context = new Audio();
+    master = context.createGain();
+    master.gain.value = 0;
+    master.connect(context.destination);
+    const length = context.sampleRate * 5;
+    const buffer = context.createBuffer(1, length, context.sampleRate);
+    const data = buffer.getChannelData(0);
+    let seed = 27;
+    for (let i = 0; i < length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      const edge = Math.min(1, i / 128, (length - 1 - i) / 128);
+      data[i] = (seed / 4294967296 * 2 - 1) * edge;
+    }
+    filters = {};
+    for (const [name, frequency, type] of [
+      ['cabin', 175, 'lowpass'], ['wind', 650, 'lowpass'],
+      ['rain', 2300, 'highpass'], ['runway', 110, 'lowpass']
+    ]) {
+      const source = context.createBufferSource();
+      const filter = context.createBiquadFilter();
+      const gain = context.createGain();
+      source.buffer = buffer;
+      source.loop = true;
+      filter.type = type;
+      filter.frequency.value = frequency;
+      gain.gain.value = 0;
+      source.connect(filter).connect(gain).connect(master);
+      source.start(0, layers.size * .87);
+      layers.set(name, gain.gain);
+      filters[name] = filter;
+    }
+    engine = context.createOscillator();
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    engine.frequency.value = 48;
+    engine.connect(gain).connect(master);
+    engine.start();
+    layers.set('engine', gain.gain);
+  }
+  async function enable() {
+    if (!context) initialize();
+    await context.resume();
+    enabled = true;
+    smooth(master.gain, .38, context.currentTime);
+  }
+  function disable() {
+    enabled = false;
+    if (context) smooth(master.gain, 0, context.currentTime, .16);
+  }
+  function update(flight, view, weather) {
+    if (!enabled) return;
+    const time = context.currentTime;
+    const power = flight.active && !flight.paused ? flight.throttle : .10;
+    const outside = view === 'aircraft';
+    const window = view.startsWith('window');
+    const rolling = flight.altitude < 20 && flight.velocity > 4;
+    const targets = {
+      engine: .035 + power * .08,
+      cabin: outside ? .015 : view === 'cabin' ? .17 : .10,
+      wind: (outside ? .18 : window ? .055 : .030) * Math.min(1, flight.velocity / 400),
+      rain: weather === 'rain' && flight.altitude < 4500 ? (outside ? .075 : .025) : 0,
+      runway: rolling ? Math.min(.20, flight.velocity / 950) : 0
+    };
+    for (const [name, value] of Object.entries(targets)) smooth(layers.get(name), value * levels[name], time);
+    smooth(engine.frequency, 40 + power * 55, time);
+    smooth(filters.wind.frequency, outside ? 1200 : window ? 600 : 350, time);
+  }
+  function dispose() {
+    enabled = false;
+    if (context) { void context.close(); context = undefined; }
+    layers.clear();
+  }
+  return {enable, disable, update, dispose, get enabled() { return enabled; }};
 }

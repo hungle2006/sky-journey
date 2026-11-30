@@ -80,7 +80,7 @@ jobs:
             echo "SKY_DENOISE=0" >> "$GITHUB_ENV"
           fi
       - name: Check source syntax
-        run: python3 -m py_compile blender/build.py blender/preflight.py blender/interiors.py blender/airport.py tests/validate.py tests/studio.py
+        run: python3 -m py_compile blender/build.py blender/preflight.py blender/interiors.py blender/window_kit.py blender/airport.py tests/validate.py tests/studio.py
       - name: Test flight simulation core
         run: |
           node tests/flight.test.mjs
@@ -101,6 +101,7 @@ jobs:
           args=()
           if [[ "${SKY_SYSTEM_PYTHON:-0}" == 1 ]]; then args+=(--python-use-system-env); fi
           blender -b "${args[@]}" -t 4 --python-exit-code 1 --python blender/interiors.py
+          blender -b "${args[@]}" -t 4 --python-exit-code 1 --python blender/window_kit.py
       - name: Build fictional airport in Blender
         shell: bash
         run: |
@@ -121,8 +122,8 @@ jobs:
           export SKY_WEB_DEPS="$RUNNER_TEMP/sky-web"
           npm install --prefix "$SKY_WEB_DEPS" --no-save --ignore-scripts three@0.180.0 playwright@1.56.1
           mkdir -p output/site/assets output/site/vendor/three
-          cp game/index.html game/style.css game/game.js game/atmosphere.js game/instruments.js game/flight.mjs game/world.js game/world-state.mjs game/cloud-atlas.mjs game/audio.js game/boot.js output/site/
-          cp output/{aircraft,cabin,cockpit,airport}.glb output/site/assets/
+          cp game/index.html game/style.css game/game.js game/atmosphere.js game/instruments.js game/flight.mjs game/journey-timeline.mjs game/world.js game/world-state.mjs game/cloud-atlas.mjs game/audio.js game/boot.js output/site/
+          cp output/{aircraft,cabin,cockpit,airport,window-kit}.glb output/site/assets/
           cp -r "$SKY_WEB_DEPS/node_modules/three/build" "$SKY_WEB_DEPS/node_modules/three/examples" output/site/vendor/three/
           cp "$SKY_WEB_DEPS/node_modules/three/LICENSE" output/site/vendor/three/
           "$SKY_WEB_DEPS/node_modules/.bin/playwright" install chromium --with-deps

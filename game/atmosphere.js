@@ -7,7 +7,7 @@ void main(){vec4 p=modelMatrix*vec4(position,1.);vWorld=p.xyz;gl_Position=projec
 `;
 const fragment=`
 uniform vec3 skyTop,skyHorizon,skyBottom,sunDir,sunTint;
-uniform float daylight,cloudiness,cloudTime,aboveCloud,volumes,wetness;
+uniform float daylight,cloudiness,cloudTime,aboveCloud,volumes,wetness,quality;
 uniform sampler2D densityMap;
 varying vec3 vWorld;
 float hash(vec3 p){p=fract(p*.3183099+vec3(.13,.71,.37));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
@@ -18,7 +18,8 @@ vec4 cloud(vec3 d,float altitude,float scale,float offset){
  vec2 uv=(cameraPosition.xz+d.xz*t)*scale+vec2(cloudTime*(.00022+offset*.00031),cloudTime*(.00009-offset*.00015))+offset;
  vec3 n=texture2D(densityMap,uv).rgb;
  vec3 detail=texture2D(densityMap,uv*2.73+vec2(.23,-.41)).rgb;
- float density=n.r*.79+detail.r*.16+n.b*.05;
+ float macro=texture2D(densityMap,uv*.27+vec2(offset*.55,.31)).g;
+ float density=n.r*.66+detail.r*.14+n.b*.05+macro*.15;
  float threshold=mix(.62,.44,cloudiness)-aboveCloud*.009;
  float alpha=smoothstep(threshold-.038,threshold+.095,density);
  float edge=1.-smoothstep(820.,1550.,t);
@@ -39,13 +40,13 @@ void main(){
  vec3 zenith=mix(skyTop,skyTop*vec3(.62,.81,1.),aboveCloud);vec3 horizon=mix(skyHorizon,skyHorizon*vec3(.54,.72,.92),aboveCloud*.85);vec3 color=mix(horizon,zenith,pow(h,.42));color=mix(color,skyBottom,smoothstep(0.,.48,-d.y));
  float s=max(dot(d,sunDir),0.);
  color+=sunTint*daylight*(.25*pow(s,18.)+3.2*pow(s,1400.));
- if(daylight<.15){float star=step(.9987,hash(floor(d*950.)))*smoothstep(.04,.30,d.y);color+=vec3(star*.6);float moon=max(dot(d,normalize(vec3(.25,.65,-.3))),0.);color+=vec3(.58,.70,.91)*(.16*pow(moon,70.)+1.1*pow(moon,6000.));}
+ if(daylight<.28){float night=1.-smoothstep(.12,.28,daylight);float star=step(.9987,hash(floor(d*950.)))*smoothstep(.04,.30,d.y);color+=vec3(star*.6*night);float moon=max(dot(d,normalize(vec3(.25,.65,-.3))),0.);color+=vec3(.58,.70,.91)*(.16*pow(moon,70.)+1.1*pow(moon,6000.))*night;}
  if(volumes>.5){
   // Distant cirrus and two staggered banks; density atlas gives coherent shapes.
   vec4 a=cloud(d,mix(145.,-142.,aboveCloud),.0021,.17);
   vec4 b=cloud(d,mix(94.,-77.,aboveCloud),.0041,.43);
-  vec4 c=cloud(d,mix(65.,-30.,aboveCloud),.0073,.71);
-  color=mix(color,a.rgb,a.a*.52);color=mix(color,b.rgb,b.a*.80);color=mix(color,c.rgb,c.a*.74);
+  color=mix(color,a.rgb,a.a*.52);color=mix(color,b.rgb,b.a*.80);
+  if(quality>.55){vec4 c=cloud(d,mix(65.,-30.,aboveCloud),.0073,.71);color=mix(color,c.rgb,c.a*.74);}
  }
  color=mix(color,skyHorizon,wetness*.24);
  gl_FragColor=vec4(color,1.);
@@ -67,10 +68,10 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  const material=new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms,side:THREE.BackSide,depthWrite:false});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(2700,32,20),material);sky.renderOrder=-100;sky.frustumCulled=false;const skyScene=new THREE.Scene();skyScene.add(sky);
  const skyRT=new THREE.WebGLRenderTarget(2,2,{depthBuffer:false,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,type:THREE.UnsignedByteType});
- let backgroundDirty=true,elapsed=10;const oldPosition=new THREE.Vector3(),oldRotation=new THREE.Quaternion();let oldFov=-1,oldAspect=-1;
+ let backgroundDirty=true,elapsed=10;const bufferSize=new THREE.Vector2(),oldPosition=new THREE.Vector3(),oldRotation=new THREE.Quaternion();let oldFov=-1,oldAspect=-1;
  const iblScene=new THREE.Scene(),iblMat=material.clone();iblMat.uniforms.volumes.value=0;
  const dome=new THREE.Mesh(new THREE.SphereGeometry(10,32,20),iblMat);iblScene.add(dome);
- const pmrem=new THREE.PMREMGenerator(renderer);let target=null;const iblCache=new Map();let period="day",condition="clear",view="aircraft",q=1,dirty=true,high=false;
+ const pmrem=new THREE.PMREMGenerator(renderer);let target=null;const iblCache=new Map();let period="day",condition="clear",view="aircraft",q=1,dirty=true,high=false,journeyLight=null;
  const rainCount=200,rainPositions=new Float32Array(rainCount*6),rainSeeds=[];
  let seed=71;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  for(let n=0;n<rainCount;n++)rainSeeds.push([(rand()-.5)*120,(rand()-.5)*75,(rand()-.5)*120]);
@@ -80,7 +81,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  const snow=new THREE.Points(snowGeo,new THREE.PointsMaterial({color:0xeef4ff,size:.38,transparent:true,opacity:.65,depthWrite:false}));snow.frustumCulled=false;snow.visible=false;scene.add(snow);
  function particles(dt){for(let n=0;n<rainCount;n++){let p=rainSeeds[n];p[1]-=dt*(rain.visible?22:3);p[0]-=dt*3;if(p[1]<-38)p[1]+=76;if(p[0]<-60)p[0]+=120;rainPositions.set([p[0],p[1],p[2],p[0]+.55,p[1]+2.1,p[2]],n*6);snowPositions.set(p,n*3)}rainGeo.attributes.position.needsUpdate=true;snowGeo.attributes.position.needsUpdate=true}
  function refreshIBL(){if(iblCache.has(period)){target=iblCache.get(period);scene.environment=target.texture;dirty=false;return}for(const k of ["skyTop","skyHorizon","skyBottom","sunDir","sunTint","daylight"]) {const v=uniforms[k].value;iblMat.uniforms[k].value=typeof v==="number"?v:v.clone()}const next=pmrem.fromScene(iblScene,.04,.1,100);scene.environment=next.texture;target=next;iblCache.set(period,next);dirty=false;}
- function apply(){backgroundDirty=true;const pp=presets[period],ww=weather[condition];uniforms.skyTop.value.setRGB(...pp.top);uniforms.skyHorizon.value.setRGB(...pp.horizon);uniforms.skyBottom.value.setRGB(...pp.bottom);uniforms.sunDir.value.set(...pp.sun).normalize();uniforms.sunTint.value.setRGB(...pp.tint);uniforms.daylight.value=pp.day;uniforms.cloudiness.value=ww.cloud;uniforms.wetness.value=ww.wet;
+ function apply(){backgroundDirty=true;const pp=journeyLight||presets[period],ww=weather[condition];uniforms.skyTop.value.setRGB(...pp.top);uniforms.skyHorizon.value.setRGB(...pp.horizon);uniforms.skyBottom.value.setRGB(...pp.bottom);uniforms.sunDir.value.set(...pp.sun).normalize();uniforms.sunTint.value.setRGB(...pp.tint);uniforms.daylight.value=pp.day;uniforms.cloudiness.value=ww.cloud;uniforms.wetness.value=ww.wet;
  sun.position.copy(uniforms.sunDir.value).multiplyScalar(100);sun.color.copy(uniforms.sunTint.value);sun.intensity=pp.power*(1-ww.wet*.55)*(view==="aircraft"?1:.60);
  hemi.intensity=view==="aircraft"?.36+pp.day*.52:.56+pp.day*.66;if(view==="aircraft"){hemi.color.copy(uniforms.skyHorizon.value);hemi.groundColor.set(0x647184);}else{hemi.color.set(0xf4e9d8).lerp(uniforms.skyHorizon.value,.25);hemi.groundColor.set(0x94897d);}scene.environmentIntensity=(view==="aircraft"?.85:.52)*(.22+.78*pp.day);
  if(scene.fog){scene.fog.color.copy(uniforms.skyHorizon.value);scene.fog.near=THREE.MathUtils.lerp(180,12,ww.fog);scene.fog.far=THREE.MathUtils.lerp(2100,190,ww.fog)}
@@ -89,7 +90,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  if(dirty)refreshIBL();particles(0);
  }
  function renderBackground(camera,dt){
-  const size=renderer.getDrawingBufferSize(new THREE.Vector2()),budget=backgroundBudget(q,size.x,size.y);
+  const size=renderer.getDrawingBufferSize(bufferSize),budget=backgroundBudget(q,size.x,size.y);
   if(skyRT.width!==budget.width||skyRT.height!==budget.height){skyRT.setSize(budget.width,budget.height);backgroundDirty=true}
   elapsed+=dt;const moved=camera.position.distanceToSquared(oldPosition)>.006||1-Math.abs(camera.quaternion.dot(oldRotation))>.00002||camera.fov!==oldFov||camera.aspect!==oldAspect;
   if(backgroundDirty||moved||elapsed>=Math.max(budget.interval,view==="aircraft"?.12:.25)){
@@ -99,5 +100,10 @@ export function createAtmosphere(renderer,scene,sun,hemi){
   }
   document.body.dataset.backgroundSize=skyRT.width+"x"+skyRT.height;
  }
- return {dispose(){atlas.dispose();for(const t of iblCache.values())t.dispose();skyRT.dispose();pmrem.dispose();skyScene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});iblScene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})},renderBackground,setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){const now=v>1100;const target=THREE.MathUtils.smoothstep(v,850,2400);if(Math.abs(uniforms.aboveCloud.value-target)>.02){uniforms.aboveCloud.value=target;backgroundDirty=true}if(now!==high){high=now;apply()}},update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
+ return {dispose(){atlas.dispose();for(const t of iblCache.values())t.dispose();skyRT.dispose();pmrem.dispose();skyScene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()});iblScene.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})},setJourneyLight(start,t,end){
+  const a=presets[start]||presets.day,b=end==='same'?a:presets[end]||presets.sunset;
+  const mix=(x,y)=>THREE.MathUtils.lerp(x,y,t);
+  journeyLight=Object.fromEntries(Object.keys(a).map(k=>[k,Array.isArray(a[k])?a[k].map((v,i)=>mix(v,b[k][i])):mix(a[k],b[k])]));
+  apply();
+ },renderBackground,setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){const now=v>1100;const target=THREE.MathUtils.smoothstep(v,850,2400);if(Math.abs(uniforms.aboveCloud.value-target)>.02){uniforms.aboveCloud.value=target;backgroundDirty=true}if(now!==high){high=now;apply()}},update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
 }

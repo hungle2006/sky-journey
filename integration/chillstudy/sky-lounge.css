@@ -82,3 +82,44 @@
 #skyjourney #skyMinutes{appearance:textfield;-moz-appearance:textfield}
 #skyjourney #skyMinutes::-webkit-inner-spin-button,#skyjourney #skyMinutes::-webkit-outer-spin-button{-webkit-appearance:none;margin:0}
 @media(max-width:370px){#skyjourney .sky-minute-field{padding-inline:8px;gap:4px}#skyjourney .sky-quick label{display:grid;grid-template-rows:28px 42px;gap:5px;align-items:start}#skyjourney .sky-minute-field{align-items:center}}
+#skyjourney .sky-controls>div{width:auto;max-width:100%;justify-content:flex-end}
+@media(max-width:740px){#skyjourney .sky-controls>div{justify-content:flex-start}}
+
+@media(min-width:801px){
+ #skyjourney .sky-lounge-grid{grid-template-columns:minmax(0,44fr) minmax(0,56fr)}
+}
+#skyjourney .sky-load-art{width:100%;height:clamp(120px,33vh,280px);object-fit:cover;object-position:50% 50%;border-radius:12px}
+#skyjourney[data-mode=study][data-state=running]{position:relative;isolation:isolate}
+#skyjourney[data-mode=study][data-state=running] :is(.sky-controls,.sky-study-bar){
+ position:absolute;z-index:2;left:10px;right:10px;color:#f5f1e7;
+ background:#142c36ed;border:1px solid #ffffff38;border-radius:12px;gap:8px
+}
+#skyjourney[data-mode=study][data-state=running] .sky-controls{top:10px}
+#skyjourney[data-mode=study][data-state=running] .sky-study-bar{bottom:10px}
+#skyjourney[data-mode=study][data-state=running] .sky-frame{border-radius:14px}
+#skyjourney[data-mode=study][data-state=running] .sky-study-bar button{background:#ece7d9;color:#203d49}
+#skyjourney[data-mode=study][data-state=running] .sky-study-bar .primary{background:#f0d9aa;color:#203d49}
+#skyjourney[data-mode=study][data-state=running] .sky-flight-info{color:#f5f1e7}
+#skyjourney.sky-immersive .sky-study-bar{display:none!important}
+#skyjourney.sky-immersive .sky-controls{
+ left:auto!important;right:10px;background:transparent!important;border-color:transparent!important;padding:0
+}
+#skyjourney.sky-immersive .sky-controls button{background:#142c36ed}
+@media(max-width:540px){
+ #skyjourney[data-mode=study][data-state=running] .sky-controls>span{display:none}
+ #skyjourney[data-mode=study][data-state=running] .sky-controls{padding:5px}
+ #skyjourney[data-mode=study][data-state=running] .sky-controls button{padding:4px 7px}
+ #skyjourney[data-mode=study][data-state=running] .sky-study-bar{padding:7px}
+ #skyjourney #skyCameraLive{max-width:125px}
+}
+
+#skyjourney[data-mode=study]:is([data-state=loading],[data-state=starting]) .sky-frame{height:var(--sky-available,500px)}
+#skyjourney[data-mode=study][data-state=running] .sky-controls>div{width:max-content;max-width:100%}
+#skyjourney[data-mode=study][data-state=running] .sky-controls>span{flex:1;min-width:12ch}
+@media(max-width:540px){
+ #skyjourney[data-mode=study][data-state=running] .sky-controls>div{width:100%;max-width:none;justify-content:space-between}
+ #skyjourney[data-mode=study][data-state=running] .sky-controls>span{display:none}
+}
+@media(min-width:741px){
+ #skyjourney[data-mode=study][data-state=running] .sky-controls>div{flex-wrap:nowrap;flex-basis:auto}
+}

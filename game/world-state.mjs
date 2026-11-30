@@ -13,12 +13,15 @@ export function sceneryState(f){
  else if(f.phase==="descent")x=-1000;
  else if(f.phase==="approach")x=-1000+smooth((25-remaining)/25)*1500;
  else if(f.phase==="arrival")x=500+(f.rollout??0)*260;
+ if(f.taxiVisual)x=f.taxiVisual.x;
+ if(Number.isFinite(f.takeoffVisual))x=f.takeoffVisual;
+ const z=f.taxiVisual?.z??0,yaw=f.taxiVisual?.yaw??0;
  // The ground lowers as altitude grows, then disappears beyond scenery LOD.
  const groundY=-4.18-altitude*.065;
  const groundVisible=altitude<3800&&f.phase!=="cruise";
  const cloudVisible=altitude>1100;
  const gear=f.phase==="gate"||f.phase==="taxi"||f.phase==="arrival"?1:f.phase==="takeoff"||f.phase==="climb"?1-smooth((altitude-80)/420):f.phase==="approach"?smooth(1-altitude/1300):0;
- return {code,inbound,x,groundY,groundVisible,cloudVisible,gear:clamp(gear,0,1)};
+ return {code,inbound,x,z,yaw,groundY,groundVisible,cloudVisible,gear:clamp(gear,0,1)};
 }
 export const profiles={
  DAD:{label:"Đà Nẵng · ven biển",kind:"coast",base:[.23,.40,.22],hill:[.13,.29,.19],water:true},

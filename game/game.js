@@ -30,7 +30,7 @@ let instruments=null;const wingView=new THREE.Group();scene.add(wingView);wingVi
 const interiorLight=new THREE.PointLight(0xffeee0,1.05,12,2);interiorLight.position.set(-2,2.05,.30);scene.add(interiorLight);interiorLight.visible=false;
 let view="aircraft",yaw=.92,elev=.2,dist=61,lookYaw=0,lookPitch=0,flight=newFlight(makeRoute("DAD","NRT")),viewToken=0;
 let disposed=false,batterySaver=false,lastDraw=0;
-const pending={},fans=[],surfaces=[],lamps=[];let simTime=0,uiClock=0;
+const pending={},fans=[],surfaces=[],lamps=[],flexMeshes=[];let simTime=0,uiClock=0;
 const small=matchMedia("(max-width:800px)");
 let stamps=[];try{stamps=JSON.parse(localStorage.getItem("sky-stamps")||"[]");if(!Array.isArray(stamps))stamps=[]}catch{}
 const keys=new Set(), clamp=THREE.MathUtils.clamp;
@@ -77,7 +77,7 @@ function optimizeCabin(model,report=true){
 function batchAircraft(model){
  // Batch only stationary opaque meshes; fan pivots and translucent surfaces stay independent.
  model.updateMatrixWorld(true);const inv=model.matrixWorld.clone().invert(),groups=new Map();let before=0,removed=0;
- model.traverse(o=>{if(!o.isMesh)return;before++;if(!o.geometry||Array.isArray(o.material)||o.material.transparent||o.material.transmission>0)return;
+ model.traverse(o=>{if(!o.isMesh)return;before++;if(!o.geometry||Array.isArray(o.material)||o.material.transparent||o.material.transmission>0||o.morphTargetInfluences)return;
  for(let p=o;p&&p!==model;p=p.parent)if(fans.includes(p)||surfaces.some(s=>s.pivot===p)||lamps.some(l=>l.mesh===p))return;
  const key=o.material.uuid+"|"+Object.keys(o.geometry.attributes).sort().join(",")+"|"+Boolean(o.geometry.index);
  if(!groups.has(key))groups.set(key,[]);groups.get(key).push(o)});
@@ -88,10 +88,29 @@ function batchAircraft(model){
  for(const o of list)o.removeFromParent();removed+=list.length-1;}
  document.body.dataset.aircraftMeshesBefore=String(before);document.body.dataset.aircraftMeshesAfter=String(before-removed);
 }
+// Apply the same local morph to the outside model and its cabin-view copy.
+function wingFlex(mesh) {
+ const geometry=mesh.geometry.clone(),position=geometry.attributes.position;
+ const inverse=mesh.matrixWorld.clone().invert(),point=new THREE.Vector3(),offset=new Float32Array(position.count*3);
+ for(let i=0;i<position.count;i++){
+  point.fromBufferAttribute(position,i).applyMatrix4(mesh.matrixWorld);
+  const load=THREE.MathUtils.clamp((Math.abs(point.z)-4.8)/12.5,0,1)**2;
+  point.y+=.34*load;point.applyMatrix4(inverse);
+  offset.set([point.x-position.getX(i),point.y-position.getY(i),point.z-position.getZ(i)],i*3);
+ }
+ geometry.morphAttributes.position=[new THREE.BufferAttribute(offset,3)];
+ geometry.morphTargetsRelative=true;
+ mesh.geometry=geometry;mesh.updateMorphTargets();flexMeshes.push(mesh);
+}
 function prepareAircraft(model){
  model.updateMatrixWorld(true);const blades=[[],[]],moving=[];
  model.traverse(o=>{if(!o.isMesh)return;
- if(/Main.swept.wing|Upturned.winglet|Navigation.lamp/.test(o.name)){const copy=new THREE.Mesh(o.geometry,o.material);copy.matrix.copy(o.matrixWorld);copy.matrixAutoUpdate=false;wingView.add(copy)}
+ if(/Main.swept.wing|Upturned.winglet|Navigation.lamp|Moving.flap|Moving.aileron/.test(o.name))wingFlex(o);
+ if(/Main.swept.wing|Upturned.winglet|Navigation.lamp|Nacelle|Polished.inlet.lip|Engine.pylon/.test(o.name)){
+  const copy=new THREE.Mesh(o.geometry,o.material);
+  copy.matrix.copy(o.matrixWorld);copy.matrixAutoUpdate=false;wingView.add(copy);
+  if(copy.morphTargetInfluences)flexMeshes.push(copy);
+ }
  if(/Moving.flap|Moving.aileron/.test(o.name))moving.push(o);
  if(/Navigation.lamp|Wing.strobe|Beacon.upper|Beacon.lower/.test(o.name)&&!Array.isArray(o.material)){o.material=o.material.clone();const c=o.material.color.clone();o.material.emissive.copy(c);o.material.emissiveIntensity=.45;lamps.push({mesh:o,flash:/strobe|beacon/i.test(o.name)})}
  if(/Swept.fan.blade|Fan.spinner/.test(o.name)){const center=new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());blades[center.z<0?0:1].push(o)}});
@@ -101,14 +120,14 @@ function prepareAircraft(model){
  const p1=flap?new THREE.Vector3(3.8-7*.7225,-.4,sign*4.8):new THREE.Vector3(.7-4.4*.7225,.05,sign*10.2);
  const p2=flap?new THREE.Vector3(.7-4.4*.7225,.05,sign*10.2):new THREE.Vector3(-2.9-1.6*.7225,.75,sign*16.8);
  const axis=p2.clone().sub(p1).normalize(),pivot=new THREE.Group();pivot.position.copy(p1);model.add(pivot);pivot.updateMatrixWorld(true);pivot.attach(o);
- const windowPivot=new THREE.Group();windowPivot.position.copy(p1);wingView.add(windowPivot);const copy=new THREE.Mesh(o.geometry,o.material);copy.position.copy(o.position);copy.quaternion.copy(o.quaternion);copy.scale.copy(o.scale);windowPivot.add(copy);
+ const windowPivot=new THREE.Group();windowPivot.position.copy(p1);wingView.add(windowPivot);const copy=new THREE.Mesh(o.geometry,o.material);copy.position.copy(o.position);copy.quaternion.copy(o.quaternion);copy.scale.copy(o.scale);windowPivot.add(copy);if(copy.morphTargetInfluences)flexMeshes.push(copy);
  surfaces.push({pivot,windowPivot,axis,sign,flap,angle:0});
  }
  document.body.dataset.surfaceCount=String(surfaces.length);document.body.dataset.fanGroups=String(fans.length);wingView.position.set(-2,-1.6,0);batchAircraft(model);
 }
 async function loadModel(name){
  if(pending[name])return pending[name];if(models[name])return models[name];
- pending[name]=loader.loadAsync("./assets/"+name+".glb"+(["cabin","cockpit"].includes(name)?"?cinema=c2":"")).then(async result=>{const m=result.scene;m.visible=false;scene.add(m);models[name]=m;
+ pending[name]=loader.loadAsync("./assets/"+name+".glb"+(["cabin","cockpit"].includes(name)?"?v=runway-647rc1":"")).then(async result=>{const m=result.scene;m.visible=false;scene.add(m);models[name]=m;
  if(name==="aircraft")prepareAircraft(m);
  if(name==="cabin"){
 const seen=new Set();m.traverse(o=>{for(const mat of (Array.isArray(o.material)?o.material:o.material?[o.material]:[])){if(seen.has(mat))continue;seen.add(mat);if(/porcelain|sidewall/i.test(mat.name)){mat.color.set('#e9e3d5');mat.roughness=.62;}if(/satin aluminum/i.test(mat.name)){mat.roughness=.38;mat.metalness=.65;}}});
@@ -160,7 +179,7 @@ function syncViewport(){const box=$("viewport"),w=box.clientWidth,h=box.clientHe
 const viewportObserver=new ResizeObserver(syncViewport);viewportObserver.observe($("viewport"));syncViewport();
 route();updateHUD();$("quality").value=small.matches||software?".75":"1";$("quality").onchange();
 globalThis.skyBootStage?.("models");
-try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.assetsReady="true";globalThis.skyBootStage?.("render")}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
+try{await Promise.all([loadModel("aircraft"),loader.loadAsync("./assets/airport.glb?v=runway-647rc1").then(x=>world.setAirport(x.scene))]);await show("aircraft");$("start").disabled=false;world.update(flight,0,view);document.body.dataset.assetsReady="true";globalThis.skyBootStage?.("render")}catch(e){$("status").textContent="Lỗi tải máy bay · hãy tải lại trang";console.warn(e)}
 let last=performance.now();let perfClock=0,perfFrames=0,slowWindows=0;
 let capture=false,frameId=0,fence=null;
 // Diagnostic captures preserve the last real frame and drain outstanding GPU work.
@@ -179,6 +198,9 @@ function frame(now){if(disposed||capture||document.hidden)return;frameId=request
  if(chillStudyMode)skyUpdateJourney(Math.min(.8,realDt));
  audio.update(f,view,$("weather").value);const environment=world.update(f,dt,view);atmosphere.setAltitude(f.altitude);if(!f.paused)atmosphere.update(dt,f.active?Math.min(8,Number($("rate").value)):1);
  uiClock+=dt;if(uiClock>.1){updateHUD();$("sceneryLabel").textContent=environment.label;uiClock=0}
+ const flex=THREE.MathUtils.clamp(f.altitude/900,0,1)*(.57+.08*Math.sin(simTime*1.1+(chillStudyMode?chillPosition*38:0)));
+ for(const mesh of flexMeshes)mesh.morphTargetInfluences[0]=flex;
+ document.body.dataset.wingFlex=flex.toFixed(3);
  if(models.aircraft){for(const s of surfaces){const target=s.flap?(f.phase==="approach"?.38:f.phase==="takeoff"?.20:0):f.bank*.65;s.angle=THREE.MathUtils.lerp(s.angle,target,1-Math.exp(-dt*4));s.pivot.quaternion.setFromAxisAngle(s.axis,s.flap?s.sign*s.angle:s.angle);s.windowPivot.quaternion.copy(s.pivot.quaternion)}document.body.dataset.flapAngle=String(Math.max(0,...surfaces.filter(s=>s.flap).map(s=>s.angle)));for(const l of lamps)l.mesh.material.emissiveIntensity=l.flash?(Math.sin(now*.008)>.92?4:.08):($("period").value==="night"?2.3:.55);models.aircraft.rotation.x=f.bank;models.aircraft.rotation.z=f.pitch;for(const fan of fans){if(!f.paused&&f.active)fan.rotation.x=(fan.rotation.x+dt*(2+f.throttle*28))%(Math.PI*2)}}
  if(view==="aircraft"){camera.fov=f.phase==="cruise"?39:44;const fit=Math.max(1,1.14/Math.max(.4,camera.aspect));const radius=dist*fit;camera.position.set(radius*Math.cos(elev)*Math.cos(yaw),radius*Math.sin(elev),radius*Math.cos(elev)*Math.sin(yaw));target.set(0,f.phase==="cruise"?1.8:0,0)}
  else if(view==="cabin"){camera.fov=70;camera.position.set(-6.9,1.75,0);target.set(5.5,1.42,0)}
@@ -188,6 +210,10 @@ function frame(now){if(disposed||capture||document.hidden)return;frameId=request
  if(view!=="aircraft"){direction.copy(target).sub(camera.position).normalize();direction.applyAxisAngle(new THREE.Vector3(0,1,0),lookYaw);direction.y+=lookPitch;target.copy(camera.position).add(direction)}
 
  camera.lookAt(target);
+ if(chillStudyMode&&view!=="aircraft"){
+  const pitch=THREE.MathUtils.clamp(f.pitch,-.07,.115);
+  camera.rotateX(view==="cockpit"?pitch*.82:pitch*.18);
+ }
  if(chillStudyMode&&!matchMedia('(prefers-reduced-motion:reduce)').matches&&(view.startsWith('window')||view==="cockpit"))camera.rotateZ(f.bank*.45);
  if(instruments&&view==="cockpit"){instruments.update(dt,f);document.body.dataset.instrumentSpeed=String(Math.round(f.velocity/1.852));}
  camera.updateProjectionMatrix();camera.updateMatrixWorld();atmosphere.renderBackground(camera,dt);renderer.render(scene,camera);if(confirmedRevision!==renderRevision||confirmedView!==view){const w=gl.drawingBufferWidth,h=gl.drawingBufferHeight;let colors=new Set();const px=new Uint8Array(4);if(w>16&&h>16){for(const y of [.15,.35,.5,.65,.85])for(const x of [.15,.35,.5,.65,.85]){gl.readPixels(Math.floor((w-1)*x),Math.floor((h-1)*y),1,1,gl.RGBA,gl.UNSIGNED_BYTE,px);colors.add([px[0]>>4,px[1]>>4,px[2]>>4].join(","))}}document.body.dataset.pixelColors=String(colors.size);document.body.dataset.pixelReady=String(colors.size>=3);if(colors.size>=3){confirmedRevision=renderRevision;confirmedView=view}}if(software){fence=gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE,0);gl.flush()}document.body.dataset.cinematic='d1';document.body.dataset.renderedView=view;document.body.dataset.frame=String((Number(document.body.dataset.frame)||0)+1);if(document.body.dataset.assetsReady==="true")document.body.dataset.ready="true";document.body.dataset.drawCalls=String(renderer.info.render.calls);document.body.dataset.triangles=String(renderer.info.render.triangles);perfClock+=realDt;perfFrames++;if(perfClock>=1){const fps=Math.round(perfFrames/perfClock);document.body.dataset.fps=String(fps);$("perf").textContent=fps+" FPS · "+renderer.info.render.calls+" draw calls";if($("adaptive").checked&&document.visibilityState==="visible"){slowWindows=fps<23?slowWindows+1:0;if(slowWindows>=3&&Number($("quality").value)>.75){$("quality").value=Number($("quality").value)>1?"1":".75";$("quality").onchange();slowWindows=0;document.body.dataset.adaptiveReduced="true"}}perfClock=0;perfFrames=0;}

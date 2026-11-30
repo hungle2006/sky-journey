@@ -153,14 +153,21 @@ def seat(x,y,p,cockpit=False):
     cloth=p["Navy woven upholstery"];dark=p["Dark console"];metal=p["Satin aluminum"]
     for sy in [-1,1]:
         rail("Seat support rail",[(x-.24,y+sy*width*.36,.05),(x-.20,y+sy*width*.36,.39),(x+.16,y+sy*width*.36,.47)],metal,.025)
-    cushion("Sculpted seat cushion",(x,y,.57),(.62,width,.19),cloth,.55)
-    cushion("Curved seat back",(x-.31,y,1.00),(.19,width,.84),cloth,.58,-.10)
-    cushion("Headrest",(x-.35,y,1.39),(.20,width*.88,.27),p["Warm ivory headrest"],.63,-.10)
-    cushion("Lumbar contour",(x-.208,y,.91),(.085,width*.79,.30),cloth,.58,-.10)
-    rail("Headrest seam",[(x-.25,y-width*.33,1.40),(x-.24,y,1.43),(x-.25,y+width*.33,1.40)],dark,.004)
-    for sy in [-1,1]:
-        box("Armrest",(x+.015,y+sy*(width/2+.025),.82),(.48,.065,.07),dark,.022)
-        rail("Upholstery piping",[(x-.365,y+sy*(width*.45),.69),(x-.40,y+sy*(width*.47),1.03),(x-.44,y+sy*(width*.43),1.29)],p["Warm ivory headrest"],.004)
+    # Low-profile seat frame wraps the foam instead of reading as floating blocks.
+    shell=p["Window reveal"] if not cockpit else dark
+    cushion("Seat pan shell",(x,y,.519),(.62,width*.99,.115),shell,.48)
+    cushion("Waterfall cushion",(x+.03,y,.588),(.60,width*.91,.158),cloth,.62)
+    cushion("Back shell",(x-.342,y,1.018),(.118,width*.96,.875),shell,.57,-.10)
+    cushion("Contoured back foam",(x-.247,y,1.017),(.152,width*.86,.72),cloth,.66,-.10)
+    cushion("Removable headrest cover",(x-.31,y,1.43),(.18,width*.88,.244),p["Warm ivory headrest"],.64,-.10)
+    for sy in (-1,1):
+        span=sy*width
+        cushion("Headrest side bolster",(x-.278,y+span*.32,1.43),(.17,width*.19,.202),cloth,.71,-.10)
+        box("Track foot",(x-.14,y+span*.34,.047),(.245,.095,.076),metal,.01)
+        rail("Armrest hinge and spar",[(x-.31,y+span*.53,.87),(x+.18,y+span*.53,.795)],metal,.023)
+        box("Soft-touch armrest cap",(x-.034,y+span*.53,.835),(.405,.061,.054),dark,.015)
+        rail("Seat cushion welt",[(x-.19,y+span*.426,.615),(x+.07,y+span*.43,.618),(x+.29,y+span*.37,.582)],p["Warm ivory headrest"],.003)
+        rail("Back bolstered seam",[(x-.213,y+span*.35,.72),(x-.17,y+span*.37,1.03),(x-.239,y+span*.33,1.31)],dark,.003)
     if not cockpit:
         box("Lap belt left webbing",(x-.025,y-width*.22,.672),(.065,width*.39,.016),p["Seat belt webbing"],.003)
         box("Lap belt right webbing",(x-.025,y+width*.22,.672),(.065,width*.39,.016),p["Seat belt webbing"],.003)
@@ -180,7 +187,7 @@ def export_scene(s,name,loc,target,lens):
     bpy.ops.object.convert(target="MESH")
     bpy.ops.export_scene.gltf(filepath=str(OUT/(name+".glb")),export_format="GLB",use_selection=True,export_draco_mesh_compression_enable=False)
     bpy.ops.object.select_all(action="DESELECT");camera(loc,target,lens)
-    s.render.engine="CYCLES";s.cycles.device="CPU";s.cycles.samples=64 if QUALITY=="studio" else 16
+    s.render.engine="CYCLES";s.cycles.device="CPU";s.cycles.samples=64 if QUALITY=="studio" else 9
     s.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1"
     if not s.cycles.use_denoising:s.cycles.samples*=2
     s.render.resolution_x=1280 if QUALITY=="studio" else 960;s.render.resolution_y=800 if QUALITY=="studio" else 600
@@ -224,7 +231,7 @@ for side in [-1,1]:
 for x in [-4,0,4]:light("Cabin ceiling softbox",(x,0,2.39),(x,0,.5),105,2,(1,.89,.76))
 cabin=export_scene(s,"cabin",(-6.9,0,1.75),(5.5,0,1.42),22)
 # Additional actual window-seat render at the eye position used by web.
-cam=s.camera;cam.location=(-3.05,1.66,1.34);aim(cam,(-3.0,3.6,1.20));cam.data.lens=28
+cam=s.camera;cam.location=(-3.05,1.66,1.34);aim(cam,(-3.0,3.6,1.20));cam.data.lens=24
 # Keep the optical aperture open for the real-time renderer. Add an exterior
 # only to this Blender shot, after the web GLB has been exported.
 aircraft_path=os.environ.get("SKY_WINDOW_AIRCRAFT")
@@ -254,6 +261,15 @@ for side in [-1,1]:
     rail("Side window frame",[(2.82,side*1.65,1.43),(.72,side*1.78,1.43),(.35,side*1.78,2.08),(2.24,side*1.48,2.37)],ivory,.055)
 box("Main instrument housing",(1.75,0,.90),(.80,3.45,.83),dark,.14)
 box("Glare shield",(1.30,0,1.34),(.78,3.52,.13),dark,.055)
+box("Forward avionics recess",(1.14,0,1.255),(.16,1.05,.13),p["Graphite rubber"],.018)
+box("Latch-type gear selector housing",(1.171,.88,1.257),(.085,.20,.14),p["Graphite rubber"],.01)
+rail("Landing gear selector stem",[(1.12,.88,1.248),(1.04,.88,1.264)],p["Satin aluminum"],.012)
+cushion("Landing gear wheel grip",(1.024,.88,1.267),(.062,.077,.055),p["Warm ivory headrest"],.75)
+for yy in (-.312,0,.312):
+    box("Autopilot LED readout",(1.043,yy,1.263),(.008,.122,.040),cyan,.002)
+for yy in (-.22,.22):
+    rail("Low-profile windshield wiper",[(2.65,yy,1.475),(2.53,yy*4.5,1.69)],p["Graphite rubber"],.012)
+
 rail("Raked center windshield frame",[(2.72,0,1.43),(2.49,0,1.91),(2.24,0,2.37)],ivory,.055)
 rail("Windshield header",[(2.24,-1.48,2.37),(2.24,0,2.37),(2.24,1.48,2.37)],ivory,.065)
 box("Windshield sill",(2.66,0,1.43),(.18,3.42,.12),ivory,.03)
@@ -298,6 +314,8 @@ for side in [-1,1]:
 for y in [-.11,.11]:
     box("Throttle lever",(.35,y,1.09),(.10,.08,.27),p["Satin aluminum"],.018)
     box("Throttle grip",(.35,y,1.24),(.19,.13,.08),dark,.025)
+for y in (-.23,.23):
+    rail("Pedestal side guide",[(-.54,y,.98),(.54,y,.98)],p["Satin aluminum"],.01)
 for x in [-.3,0,.3,.6]:
     for y in [-.14,0,.14]:box("Switch",(x,y,1.006),(.065,.065,.035),cyan if x==.6 else p["Satin aluminum"],.009)
 for side in (-1,1):

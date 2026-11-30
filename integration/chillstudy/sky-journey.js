@@ -9,7 +9,7 @@
   let frame = null, timeout = 0, active = false, kind = null, ready = false;
   let config = null, attachedId = null, finished = false, lastPayload = '', requestId = 0;
   let journeyStage = '';
-  const stageNames={pushback:'Rời vị trí đỗ',landing:'Hạ cánh',gate:'Tại sân đỗ',taxi:'Lăn ra đường băng',takeoff:'Cất cánh',climb:'Leo cao',cruise:'Bay hành trình',descent:'Hạ độ cao',approach:'Tiếp cận đường băng',arrival:'Chạm bánh và giảm tốc',landed:'Đã hạ cánh'};
+  const stageNames={rotate:'Nâng mũi cất cánh',pushback:'Rời vị trí đỗ',landing:'Hạ cánh',gate:'Tại sân đỗ',taxi:'Lăn ra đường băng',takeoff:'Cất cánh',climb:'Leo cao',cruise:'Bay hành trình',descent:'Hạ độ cao',approach:'Tiếp cận đường băng',arrival:'Chạm bánh và giảm tốc',landed:'Đã hạ cánh'};
   let launchMode = 'study', state = 'ready', lastOrigin = $('skyOrigin').value, lastDestination = $('skyDestination').value;
   function setState(next, message) {
     state = next; panel.dataset.state = next;

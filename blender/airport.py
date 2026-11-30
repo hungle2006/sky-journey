@@ -3,7 +3,7 @@ Dimensions are compressed for a web game, not real-world airport charts."""
 import bpy, math, json, os
 from pathlib import Path
 from mathutils import Vector
-OUT=Path(__file__).resolve().parents[1]/"output";OUT.mkdir(exist_ok=True)
+OUT=Path(os.environ.get("SKY_AIRPORT_OUT",str(Path(__file__).resolve().parents[1]/"output")));OUT.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
 s=bpy.context.scene
 def mat(name,c,rough=.6,metal=0,em=0):
@@ -92,6 +92,31 @@ for x in [-250,-150,-50]:
     for dx in [-1.5,1.5]:
         for dy in [-1,1]:
             ob=cylinder("Service wheel",(x+dx,117+dy,.48),.48,.23,dark);ob.rotation_euler.x=math.pi/2
+# Fictional airfield markings, jetway joints and service equipment.
+rubber=mat("Touchdown rubber",(.033,.040,.045),.97)
+amber=mat("Airfield amber edge markers",(.68,.34,.035),.42,0,.40)
+for direction in (-1,1):
+    for lane in (-3,-2.63,2.63,3):
+        for i in range(7):
+            box("Feathered touchdown rubber zones",(direction*(546+i*12),lane,.003),(12,.15+.018*(7-i),.006),rubber)
+    for offset in (0,16,32):
+        for y in (-15,-12,12,15):
+            box("Runway touchdown marking", (direction*(483+offset),y,.041),(8,1.18,.021),white)
+for x in range(-700,701,34):
+    for y in (72.5,97.5):
+        box("Low taxiway edge fixture",(x,y,.07),(.23,.23,.11),amber)
+for gate,x in enumerate((-270,-220,-170,-120,-70),start=1):
+    for y in (129,133,137):
+        box("Jet bridge expansion ribs",(x-8,y,4.8),(18.6,.19,2.86),roof)
+    box("Jet bridge accordion end",(x-17.68,130,4.67),(1.0,5.45,2.73),dark,.06)
+    for idx in range(2):
+        dx=idx*3.9
+        box("Baggage tug cart",(x-2+dx,111.9,.68),(3.1,1.4,1.10),steel,.09)
+        box("Baggage tug canvas",(x-2+dx,111.9,1.18),(2.88,1.25,.29),roof,.06)
+        for axle in (-1,1):
+            for side in (-1,1):
+                wheel=cylinder("Baggage cart tire",(x-2+dx+axle,111.9+side*.59,.29),.26,.17,dark,10)
+                wheel.rotation_euler.x=math.pi/2
 # Export before adding preview-only grass and lights.
 # Verify primary paving footprints do not overlap.
 primary=[o for o in s.objects if o.name.startswith(("Main runway","Parallel taxiway","Terminal apron","Runway connector"))]
@@ -109,8 +134,8 @@ bg=s.world.node_tree.nodes.get("Background");bg.inputs[0].default_value=(.43,.63
 def aim(o,t):o.rotation_euler=(Vector(t)-o.location).to_track_quat("-Z","Y").to_euler()
 bpy.ops.object.light_add(type="SUN",location=(200,-180,280));sun=bpy.context.object;aim(sun,(0,0,0));sun.data.energy=2.5;sun.data.angle=.06
 bpy.ops.object.camera_add(location=(100,-245,125));cam=bpy.context.object;aim(cam,(-95,95,4));cam.data.lens=41;cam.data.clip_end=3000;s.camera=cam
-s.render.engine="CYCLES";s.cycles.device="CPU";s.cycles.samples=48 if os.environ.get("SKY_QUALITY")=="studio" else 24;s.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1"
+s.render.engine="CYCLES";s.cycles.device="CPU";s.cycles.samples=48 if os.environ.get("SKY_QUALITY")=="studio" else 12;s.cycles.use_denoising=os.environ.get("SKY_DENOISE","1")=="1"
 if not s.cycles.use_denoising:s.cycles.samples*=2
 s.render.resolution_x=960;s.render.resolution_y=600;s.render.resolution_percentage=100;s.render.image_settings.file_format="PNG";s.view_settings.view_transform="AgX"
-s.render.filepath=str(OUT/"airport.png");bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"airport.blend"),compress=False);bpy.ops.render.render(write_still=True)
+s.render.filepath=str(OUT/"airport.png");bpy.ops.wm.save_as_mainfile(filepath=str(OUT/"airport.blend"),compress=True);bpy.ops.render.render(write_still=True)
 (OUT/"airport-manifest.json").write_text(json.dumps({"meshes":count,"fictional":True,"runway_visual_length":1600,"source":"Original procedural assets"},indent=2))

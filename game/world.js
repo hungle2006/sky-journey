@@ -74,14 +74,15 @@ export function createWorld(scene){
  return {setAirport,update(f,dt,view){
   const st=sceneryState(f);change(st.code);
   if(!visual||visual.code!==st.code||f.phase==="gate"||f.phase==="arrival"){visual={...st}}
-  else{const k=1-Math.exp(-dt*6);visual.x=THREE.MathUtils.lerp(visual.x,st.x,k);visual.groundY=THREE.MathUtils.lerp(visual.groundY,st.groundY,k);visual.gear=THREE.MathUtils.lerp(visual.gear,st.gear,k)}
-  root.position.set(-visual.x,visual.groundY,0);root.visible=st.groundVisible;
+  else{const k=1-Math.exp(-dt*6);visual.x=THREE.MathUtils.lerp(visual.x,st.x,k);visual.z=THREE.MathUtils.lerp(visual.z,st.z,k);visual.yaw=THREE.MathUtils.lerp(visual.yaw,st.yaw,k);visual.groundY=THREE.MathUtils.lerp(visual.groundY,st.groundY,k);visual.gear=THREE.MathUtils.lerp(visual.gear,st.gear,k)}
+  root.rotation.y=visual.yaw;
+  root.position.set(-visual.x*Math.cos(visual.yaw)-visual.z*Math.sin(visual.yaw),visual.groundY,visual.x*Math.sin(visual.yaw)-visual.z*Math.cos(visual.yaw));root.visible=st.groundVisible;
   airportRoot.visible=st.groundVisible&&Math.abs(visual.x)<1300;
   if(land&&land.userData.detail){for(const m of land.userData.detail){m.userData.fullCount??=m.count;m.count=view==="aircraft"?m.userData.fullCount:Math.ceil(m.userData.fullCount*.45)}}
   gear.visible=view==="aircraft"&&visual.gear>.04;for(const pivot of gear.children){const fold=(1-visual.gear)*Math.PI*.48;pivot.rotation.x=pivot.userData.fold*fold;pivot.rotation.z=pivot.userData.fold?0:fold}gear.rotation.x=f.bank;gear.rotation.z=f.pitch;
   shadow.visible=st.groundVisible&&view==="aircraft"&&f.altitude<180;shadow.position.set(0,visual.groundY+.065,0);shadow.material.opacity=Math.max(0,1-f.altitude/180);shadow.scale.setScalar(1+Math.min(1,f.altitude/180)*.45);
   if(!f.paused&&f.active)for(const wheel of wheels)wheel.rotation.z+=dt*f.velocity*.04;
-  document.body.dataset.scenery=st.code;document.body.dataset.ground=String(st.groundVisible);document.body.dataset.gear=visual.gear.toFixed(2);
+  document.body.dataset.groundTrack=[st.x,st.z].map(Math.round).join(",");document.body.dataset.scenery=st.code;document.body.dataset.ground=String(st.groundVisible);document.body.dataset.gear=visual.gear.toFixed(2);
   return {label:st.groundVisible?(profiles[st.code]||profiles.DAD).label:"Trên tầng mây",clouds:st.cloudVisible};
  }};
 }

@@ -1,3 +1,4 @@
+import {taxiPose} from './taxi-path.mjs';
 // Visual scenery deliberately compresses world distance; separate from flight physics.
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 const smooth=(x)=>{x=clamp(x,0,1);return x*x*(3-2*x)};
@@ -13,10 +14,13 @@ export function sceneryState(f){
  else if(f.phase==="descent")x=-1000;
  else if(f.phase==="approach")x=-1000+smooth((25-remaining)/25)*1500;
  else if(f.phase==="arrival")x=500+(f.rollout??0)*260;
- if(f.taxiVisual)x=f.taxiVisual.x;
+ let taxi;
+ if(f.phase==="gate")taxi=taxiPose(0);
+ if(f.phase==="taxi")taxi=taxiPose(f.taxiProgress??(f.travel/Math.min(2,f.route.distance*.005)));
+ if(taxi)x=taxi.x;
  if(Number.isFinite(f.takeoffVisual))x=f.takeoffVisual;
  if(Number.isFinite(f.landingVisual))x=f.landingVisual;
- const z=f.taxiVisual?.z??0,yaw=f.taxiVisual?.yaw??0;
+ const z=taxi?.z??0,yaw=taxi?.yaw??0;
  // The ground lowers as altitude grows, then disappears beyond scenery LOD.
  // Keep the pivoted main wheel at pavement level at touchdown.
  const mainWheelContact = Number.isFinite(f.landingVisual) && altitude < 200
@@ -26,7 +30,7 @@ export function sceneryState(f){
  const groundVisible=altitude<3800&&f.phase!=="cruise";
  const cloudVisible=altitude>1100;
  const gear=f.phase==="gate"||f.phase==="taxi"||f.phase==="arrival"?1:f.phase==="takeoff"||f.phase==="climb"?1-smooth((altitude-80)/420):f.phase==="approach"?smooth(1-altitude/1300):0;
- return {code,inbound,x,z,yaw,groundY,groundVisible,cloudVisible,gear:clamp(gear,0,1)};
+ return {code,inbound,x,z,yaw,groundY,groundVisible,cloudVisible,taxi:Boolean(taxi),gear:clamp(gear,0,1)};
 }
 export const profiles={
  DAD:{label:"Đà Nẵng · ven biển",kind:"coast",base:[.23,.40,.22],hill:[.13,.29,.19],water:true},

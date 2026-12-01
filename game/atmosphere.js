@@ -7,11 +7,11 @@ void main(){vec4 p=modelMatrix*vec4(position,1.);vWorld=p.xyz;gl_Position=projec
 `;
 const fragment=`
 uniform vec3 skyTop,skyHorizon,skyBottom,sunDir,sunTint;
-uniform float daylight,cloudiness,cloudTime,aboveCloud,volumes,wetness,quality;
+uniform float daylight,cloudiness,cloudTime,cloudBottom,aboveCloud,volumes,wetness,quality;
 uniform sampler2D densityMap;
 varying vec3 vWorld;
 float hash(vec3 p){p=fract(p*.3183099+vec3(.13,.71,.37));p*=17.;return fract(p.x*p.y*p.z*(p.x+p.y+p.z));}
-vec4 cloud(vec3 d,float altitude,float scale,float offset){
+vec4 wisps(vec3 d,float altitude,float scale,float offset){
  if(abs(d.y)<.012)return vec4(0.);
  float t=(altitude-cameraPosition.y)/d.y;
  if(t<0.||t>1550.)return vec4(0.);
@@ -34,6 +34,48 @@ vec4 cloud(vec3 d,float altitude,float scale,float offset){
  color=mix(color,skyHorizon,smoothstep(300.,1500.,t)*.24);
  return vec4(color,alpha*edge);
 }
+float cloudDensity(vec3 p){
+ vec2 offset=vec2(cloudTime*4.9,cloudTime*.51);
+ vec2 uv=(p.xz+offset)*.00105;
+ float height=(p.y-cloudBottom)/124.;
+ vec2 lobes=texture2D(densityMap,uv+vec2(height*.062,-height*.039)).rg;
+ float billows=texture2D(densityMap,uv*3.61+vec2(-.21,height*.26)).r;
+ float scallop=texture2D(densityMap,uv*.42+vec2(.57,.13)).r;
+ float shape=lobes.x*.68+billows*.20+scallop*.12;
+ float floorMask=smoothstep(0.,.23,height);
+ float topMask=1.-smoothstep(.44+lobes.y*.21,.94,height);
+ return smoothstep(mix(.54,.397,cloudiness),mix(.69,.57,cloudiness),shape)*floorMask*topMask;
+}
+vec4 cloudDeck(vec3 d){
+ float slope=abs(d.y)<.0002?(d.y<0.?-.0002:.0002):d.y;
+ float a=(cloudBottom-cameraPosition.y)/slope;
+ float b=(cloudBottom+124.-cameraPosition.y)/slope;
+ float first=max(.4,min(a,b)),last=min(4800.,max(a,b));
+ if(last<=first)return vec4(0.);
+ // Concentrate samples at the first visible part of the volume.
+ float stepSize=min(125.,(last-first)/(quality<.73?7.:12.));
+ vec3 dark=mix(vec3(.040,.066,.12),vec3(.30,.42,.61),daylight);
+ vec3 light=mix(vec3(.18,.24,.38),vec3(1.42,1.53,1.68)*mix(vec3(1.),sunTint,.45),daylight);
+ vec3 rgb=vec3(0.);float opacity=0.;
+ for(int i=0;i<12;i++){
+  if(quality<.73&&i>=7)break;
+  float t=first+(float(i)+.55)*stepSize;
+  if(t>last||opacity>.98)break;
+  vec3 p=cameraPosition+d*t;
+  float density=cloudDensity(p);
+  if(density>.013){
+   float sunward=cloudDensity(p+sunDir*26.);
+   float height=clamp((p.y-cloudBottom)/124.,0.,1.);
+   float illumination=clamp(.20+height*.65+(density-sunward)*.73,0.,1.);
+   float alpha=1.-exp(-density*stepSize*.055);
+   vec3 shade=mix(dark,light,illumination);
+   shade=mix(shade,skyHorizon,smoothstep(360.,4800.,t)*.45);
+   rgb+=(1.-opacity)*alpha*shade;
+   opacity+=(1.-opacity)*alpha;
+  }
+ }
+ return vec4(rgb,opacity);
+}
 void main(){
  vec3 d=normalize(vWorld-cameraPosition);
  float h=max(d.y,0.);
@@ -42,11 +84,10 @@ void main(){
  color+=sunTint*daylight*(.25*pow(s,18.)+3.2*pow(s,1400.));
  if(daylight<.28){float night=1.-smoothstep(.12,.28,daylight);float star=step(.9987,hash(floor(d*950.)))*smoothstep(.04,.30,d.y);color+=vec3(star*.6*night);float moon=max(dot(d,normalize(vec3(.25,.65,-.3))),0.);color+=vec3(.58,.70,.91)*(.16*pow(moon,70.)+1.1*pow(moon,6000.))*night;}
  if(volumes>.5){
-  // Distant cirrus and two staggered banks; density atlas gives coherent shapes.
-  vec4 a=cloud(d,mix(145.,-142.,aboveCloud),.0021,.17);
-  vec4 b=cloud(d,mix(94.,-77.,aboveCloud),.0041,.43);
-  color=mix(color,a.rgb,a.a*.52);color=mix(color,b.rgb,b.a*.80);
-  if(quality>.55){vec4 c=cloud(d,mix(65.,-30.,aboveCloud),.0073,.71);color=mix(color,c.rgb,c.a*.74);}
+  vec4 w=wisps(d,230.+cloudBottom,.0015,.17);
+  color=mix(color,w.rgb,w.a*.25);
+  vec4 deck=cloudDeck(d);
+  color=color*(1.-deck.a)+deck.rgb;
  }
  color=mix(color,skyHorizon,wetness*.24);
  gl_FragColor=vec4(color,1.);
@@ -64,14 +105,14 @@ const weather={clear:{cloud:.42,wet:0,fog:0},cloudy:{cloud:.88,wet:.12,fog:.1},r
 export function createAtmosphere(renderer,scene,sun,hemi){
  const p=presets.day;
  const atlas=new THREE.DataTexture(cloudAtlas(),256,256,THREE.RGBAFormat);atlas.wrapS=atlas.wrapT=THREE.RepeatWrapping;atlas.minFilter=THREE.LinearMipmapLinearFilter;atlas.magFilter=THREE.LinearFilter;atlas.generateMipmaps=true;atlas.needsUpdate=true;
- const uniforms={skyTop:{value:new THREE.Color(...p.top)},skyHorizon:{value:new THREE.Color(...p.horizon)},skyBottom:{value:new THREE.Color(...p.bottom)},sunDir:{value:new THREE.Vector3(...p.sun).normalize()},sunTint:{value:new THREE.Color(...p.tint)},daylight:{value:p.day},cloudiness:{value:.55},cloudTime:{value:0},aboveCloud:{value:0},quality:{value:1},volumes:{value:1},wetness:{value:0},densityMap:{value:atlas}};
+ const uniforms={skyTop:{value:new THREE.Color(...p.top)},skyHorizon:{value:new THREE.Color(...p.horizon)},skyBottom:{value:new THREE.Color(...p.bottom)},sunDir:{value:new THREE.Vector3(...p.sun).normalize()},sunTint:{value:new THREE.Color(...p.tint)},daylight:{value:p.day},cloudiness:{value:.55},cloudTime:{value:0},cloudBottom:{value:122},aboveCloud:{value:0},quality:{value:1},volumes:{value:1},wetness:{value:0},densityMap:{value:atlas}};
  const material=new THREE.ShaderMaterial({vertexShader:vertex,fragmentShader:fragment,uniforms,side:THREE.BackSide,depthWrite:false});
  const sky=new THREE.Mesh(new THREE.SphereGeometry(2700,32,20),material);sky.renderOrder=-100;sky.frustumCulled=false;const skyScene=new THREE.Scene();skyScene.add(sky);
  const skyRT=new THREE.WebGLRenderTarget(2,2,{depthBuffer:false,stencilBuffer:false,minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,type:THREE.UnsignedByteType});
  let backgroundDirty=true,elapsed=10;const bufferSize=new THREE.Vector2(),oldPosition=new THREE.Vector3(),oldRotation=new THREE.Quaternion();let oldFov=-1,oldAspect=-1;
  const iblScene=new THREE.Scene(),iblMat=material.clone();iblMat.uniforms.volumes.value=0;
  const dome=new THREE.Mesh(new THREE.SphereGeometry(10,32,20),iblMat);iblScene.add(dome);
- const pmrem=new THREE.PMREMGenerator(renderer);let target=null;const iblCache=new Map();let period="day",condition="clear",view="aircraft",q=1,dirty=true,high=false,journeyLight=null;
+ const pmrem=new THREE.PMREMGenerator(renderer);let target=null;const iblCache=new Map();let period="day",condition="clear",view="aircraft",q=1,dirty=true,high=false,journeyLight=null,cloudPass=0;
  const rainCount=200,rainPositions=new Float32Array(rainCount*6),rainSeeds=[];
  let seed=71;const rand=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
  for(let n=0;n<rainCount;n++)rainSeeds.push([(rand()-.5)*120,(rand()-.5)*75,(rand()-.5)*120]);
@@ -84,7 +125,7 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  function apply(){backgroundDirty=true;const pp=journeyLight||presets[period],ww=weather[condition];uniforms.skyTop.value.setRGB(...pp.top);uniforms.skyHorizon.value.setRGB(...pp.horizon);uniforms.skyBottom.value.setRGB(...pp.bottom);uniforms.sunDir.value.set(...pp.sun).normalize();uniforms.sunTint.value.setRGB(...pp.tint);uniforms.daylight.value=pp.day;uniforms.cloudiness.value=ww.cloud;uniforms.wetness.value=ww.wet;
  sun.position.copy(uniforms.sunDir.value).multiplyScalar(100);sun.color.copy(uniforms.sunTint.value);sun.intensity=pp.power*(1-ww.wet*.55)*(view==="aircraft"?1:.60);
  hemi.intensity=view==="aircraft"?.36+pp.day*.52:.56+pp.day*.66;if(view==="aircraft"){hemi.color.copy(uniforms.skyHorizon.value);hemi.groundColor.set(0x647184);}else{hemi.color.set(0xf4e9d8).lerp(uniforms.skyHorizon.value,.25);hemi.groundColor.set(0x94897d);}scene.environmentIntensity=(view==="aircraft"?.85:.52)*(.22+.78*pp.day);
- if(scene.fog){scene.fog.color.copy(uniforms.skyHorizon.value);scene.fog.near=THREE.MathUtils.lerp(180,12,ww.fog);scene.fog.far=THREE.MathUtils.lerp(2100,190,ww.fog)}
+ if(scene.fog){scene.fog.color.copy(uniforms.skyHorizon.value);scene.fog.near=THREE.MathUtils.lerp(180,12,Math.max(ww.fog,cloudPass));scene.fog.far=THREE.MathUtils.lerp(2750,190,ww.fog);scene.fog.far=THREE.MathUtils.lerp(scene.fog.far,58,cloudPass)}
  rain.visible=condition==="rain"&&view==="aircraft"&&!high;snow.visible=condition==="snow"&&view==="aircraft"&&!high;
  document.body.dataset.period=period;document.body.dataset.weather=condition;document.body.dataset.cloudQuality=String(q);
  if(dirty)refreshIBL();particles(0);
@@ -108,5 +149,18 @@ export function createAtmosphere(renderer,scene,sun,hemi){
  },airfieldLighting(){
   const daylight=uniforms.daylight.value;
   return Math.max(1-THREE.MathUtils.smoothstep(daylight,.16,.83),weather[condition].fog*.72,weather[condition].wet*.36);
- },renderBackground,setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){const now=v>1100;const target=THREE.MathUtils.smoothstep(v,850,2400);if(Math.abs(uniforms.aboveCloud.value-target)>.02){uniforms.aboveCloud.value=target;backgroundDirty=true}if(now!==high){high=now;apply()}},update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
+ },renderBackground,setView(v){view=v;apply()},setQuality(v){q=v;uniforms.quality.value=q;apply()},setPreset(t,c){if(presets[t]&&period!==t){period=t;dirty=true}if(weather[c])condition=c;apply()},setAltitude(v){
+  const virtualAltitude=v<3500?v*.068:238+(v-3500)*.023;
+  const bottom=122-virtualAltitude;
+  const above=THREE.MathUtils.smoothstep(virtualAltitude,215,305);
+  const crossing=THREE.MathUtils.smoothstep(virtualAltitude,122,157)*(1-THREE.MathUtils.smoothstep(virtualAltitude,208,246));
+  if(Math.abs(uniforms.cloudBottom.value-bottom)>.5){
+   uniforms.cloudBottom.value=bottom;uniforms.aboveCloud.value=above;
+   backgroundDirty=true;
+  }
+  const currentPass=crossing*(.30+weather[condition].cloud*.61);
+  const nextHigh=v>3100;
+  if(Math.abs(cloudPass-currentPass)>.035||high!==nextHigh){cloudPass=currentPass;high=nextHigh;apply();}
+  document.body.dataset.cloudLayer=virtualAltitude<122?'below':virtualAltitude<246?'through':'above';
+ },update(dt,speed){uniforms.cloudTime.value+=dt*Math.min(speed,8)*2.6;if(rain.visible||snow.visible)particles(dt)},initialize(){apply()}};
 }

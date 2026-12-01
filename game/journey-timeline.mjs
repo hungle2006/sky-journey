@@ -24,12 +24,7 @@ export function journeyAt(progress, distance) {
   else if (p < .10) travel = mix(2, departureGate, (p - .04) / .06);
   else if (p < .88) travel = mix(departureGate, distance - arrivalGate, (p - .10) / .78);
   else travel = mix(distance - arrivalGate, distance, clamp((p - .88) / .09));
-  const turn=smooth((p-.032)/.008);
-  const taxiVisual=p<.04 ? {
-    x:-560-22*smooth((p-.018)/.010)+152*turn,
-    z:-85+85*smooth((p-.028)/.010),
-    yaw:Math.PI*.47*smooth((p-.026)/.004)*(1-turn)
-  }:undefined;
+  const taxiProgress = p < .04 ? smooth((p-.007)/.033) : undefined;
   const takeoffVisual=p>=.04&&p<.10? -430+850*((p-.04)/.06)**1.42 : undefined;
   const touchdown = .97;
   const rollout = clamp((p - touchdown) / (1 - touchdown));
@@ -37,9 +32,8 @@ export function journeyAt(progress, distance) {
     p < touchdown ? mix(-1530, -540, (p - .88) / (touchdown - .88)) :
     -540 + 900 * (1 - (1 - rollout) ** 1.8);
   return {
-    phase,taxiVisual,takeoffVisual,landingVisual,
-    stage:p>0&&p<.018?'gate':p<.031&&p>=.018?'pushback':p>=touchdown&&p<.996?'landing':p>=.962&&p<touchdown?'flare':p>=.076&&p<.088?'rotate':phase,
-    apronOffset:p<.018 ? 0 : p<.031 ? -38*smooth((p-.018)/.013) : p<.04 ? mix(-38,220,smooth((p-.031)/.009)) : undefined,
+    phase,taxiProgress,takeoffVisual,landingVisual,
+    stage:p>0&&p<.007?'gate':p>=touchdown&&p<.996?'landing':p>=.962&&p<touchdown?'flare':p>=.076&&p<.088?'rotate':phase,
     travel, altitude:mix(a[1], b[1], t), velocity:mix(a[2], b[2], t), pitch:mix(a[3], b[3], t),
     bank:.035 * Math.sin(p * 38) * smooth((p - .10) / .05) * (1 - smooth((p - .87) / .08)),
     sunset:smooth((p - .57) / .36), rollout:phase === 'arrival' ? rollout : undefined
